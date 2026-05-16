@@ -144,8 +144,12 @@ internal class ConsoleDatabaseManager : IConsoleManager
                     };
                     log += $"Upsert AbuseIPDB record {await abuseIPDB_CheckedIP.UpsertAsync(dbAbuseIPDB).TimeOnlyAsync()}ms{Environment.NewLine}";
 
-                    if (checkedIP.AbuseConfidence >= 75)
+                    if (checkedIP.AbuseConfidence >= 75) 
+                    {
                         dbIPRecord.IsBlacklisted = 1;
+                        double apiTime = await abuseIPDBClient.ReportIP(dbIPRecord.IPAddress, [AbuseCategory.Hacking], $"Sentinel detected an attack on port [{connection.LocalPort}]").TimeOnlyAsync();
+                        log += $"IP reported to AbuseIPDB API in {apiTime}ms{Environment.NewLine}";
+                    }
                     else if (checkedIP.AbuseConfidence < 75)
                         dbIPRecord.IsBlacklisted = 0;
 

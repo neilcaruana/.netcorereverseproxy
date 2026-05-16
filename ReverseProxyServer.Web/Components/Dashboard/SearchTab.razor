@@ -33,7 +33,7 @@
             </div>
             <button class="btn btn-sm @(UseDateRange ? "btn-warning" : "btn-outline-secondary") text-nowrap"
                     @onclick="ToggleDateRange"
-                    title="@(UseDateRange ? $"Filtering: {FromDate:yyyy-MM-dd} to {ToDate:yyyy-MM-dd}" : "Search all dates")">
+                    title="@(UseDateRange ? $"Filtering: {FromDate:yyyy-MM-dd} to {ToDate:yyyy-MM-dd}" : "Search date range")">     
                 <i class="bi bi-calendar-range"></i>
             </button>
             @if (SearchResults != null)
@@ -240,7 +240,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (FocusOnRender)
+        if (firstRender && FocusOnRender)
         {
             try { await _searchInputRef.FocusAsync(); } catch { }
         }

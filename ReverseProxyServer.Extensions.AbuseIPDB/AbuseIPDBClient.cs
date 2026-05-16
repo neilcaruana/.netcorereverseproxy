@@ -90,6 +90,53 @@ namespace ReverseProxyServer.Extensions.AbuseIPDB
             }
         }
 
+        public async Task<ReportedIP> ReportIP(string ip, AbuseCategory[] categories, string? comment = null, DateTime? timestamp = null)
+        {
+            if (disposed)
+                throw new ObjectDisposedException(nameof(AbuseIPDBClient));
+
+            try
+            {
+                if (string.IsNullOrEmpty(ip)) throw new ArgumentNullException(nameof(ip), "IP address to report is null or empty.");
+                if (categories == null || categories.Length == 0) throw new ArgumentException("At least one category is required.", nameof(categories));
+
+                var client = SharedHttpClient.Value;
+                using var requestMessage = new HttpRequestMessage(HttpMethod.Post, "report");
+
+                requestMessage.Headers.Add("Key", apiKey);
+
+                var formData = new Dictionary<string, string>
+                {
+                    { "ip", ip },
+                    { "categories", string.Join(",", categories.Select(c => (int)c)) }
+                };
+
+                if (!string.IsNullOrWhiteSpace(comment))
+                    formData.Add("comment", comment);
+
+                if (timestamp.HasValue)
+                    formData.Add("timestamp", timestamp.Value.ToString("o"));
+
+                requestMessage.Content = new FormUrlEncodedContent(formData);
+
+                using HttpResponseMessage res = await client.SendAsync(requestMessage);
+                res.EnsureSuccessStatusCode();
+
+                using Stream stream = await res.Content.ReadAsStreamAsync();
+                if (stream.Length == 0)
+                    throw new Exception($"No data returned from AbuseIPDB web service for reporting IP Address {ip}");
+
+                ReportedIPContainer? reportedIpData = await res.Deseralize<ReportedIPContainer>();
+
+                ReportedIP reportedIP = (reportedIpData?.Data) ?? throw new Exception($"Invalid data returned from AbuseIPDB web service for reporting IP Address {ip}");
+                return reportedIP;
+            }
+            catch (Exception ex)
+            {
+                throw new Exception($"[{ip}] AbuseIPDB {ex.GetBaseException().Message}");
+            }
+        }
+
         public void Dispose()
         {
             Dispose(true);
