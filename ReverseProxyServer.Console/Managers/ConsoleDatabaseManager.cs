@@ -12,6 +12,9 @@ namespace ReverseProxyServer;
 
 internal class ConsoleDatabaseManager : IConsoleManager
 {
+    private long reportedIPsCount;
+    public long ReportedIPsCount => reportedIPsCount;
+
     private readonly string databasePath = "";
 
     public ConsoleDatabaseManager(string databasePath)
@@ -149,6 +152,7 @@ internal class ConsoleDatabaseManager : IConsoleManager
                         dbIPRecord.IsBlacklisted = 1;
                         double apiTime = await abuseIPDBClient.ReportIP(dbIPRecord.IPAddress, [AbuseCategory.Hacking], $"Sentinel detected an attack on port [{connection.LocalPort}]").TimeOnlyAsync();
                         log += $"IP reported to AbuseIPDB API in {apiTime}ms{Environment.NewLine}";
+                        Interlocked.Increment(ref reportedIPsCount);
                     }
                     else if (checkedIP.AbuseConfidence < 75)
                         dbIPRecord.IsBlacklisted = 0;

@@ -4,6 +4,7 @@ namespace ReverseProxyServer
 {
     internal interface IConsoleManager
     {
+        long ReportedIPsCount { get; }
         Task<AbuseIPDB_CheckedIP?> GetAbuseIPDB_CheckedIPAsync(string ip);
         Task<long> GetApiConnectionsForInstance(DateTime startedOn);
         Task<List<Connection>> GetConnections(string instanceId);
