@@ -5,8 +5,6 @@ namespace ReverseProxyServer
     //This is used for no database support
     internal class ConsoleBlankManager : IConsoleManager
     {
-        public long ReportedIPsCount => 0;
-
         public Task<AbuseIPDB_CheckedIP?> GetAbuseIPDB_CheckedIPAsync(string ip)
         {
             return Task.FromResult<AbuseIPDB_CheckedIP?>(new AbuseIPDB_CheckedIP());

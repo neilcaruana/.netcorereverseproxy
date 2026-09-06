@@ -1427,7 +1427,7 @@ olsr,698,udp,OLSR,[Thomas_Clausen],[Thomas_Clausen],,,,,,
 accessnetwork,699,tcp,Access Network,[Yingchun_Xu],[Yingchun_Xu],,,,,,
 accessnetwork,699,udp,Access Network,[Yingchun_Xu],[Yingchun_Xu],,,,,,
 epp,700,tcp,Extensible Provisioning Protocol,,,,,[RFC5734],,,
-epp,700,udp,Extensible Provisioning Protocol,,,,,[RFC5734],,,
+epp,700,udp,EPP running over QUIC,[IESG],[IETF_Chair],,2026-07-23,[RFC5734][RFC-ietf-regext-epp-quic-12],,,
 lmp,701,tcp,Link Management Protocol (LMP),,,,,[RFC4204],,,
 lmp,701,udp,Link Management Protocol (LMP),,,,,[RFC4204],,,
 iris-beep,702,tcp,IRIS over BEEP,,,,,[RFC3983],,,
@@ -2267,8 +2267,8 @@ pacmand,1307,tcp,Pacmand,[Edward_T_O_Shea],[Edward_T_O_Shea],,,,,,
 pacmand,1307,udp,Pacmand,[Edward_T_O_Shea],[Edward_T_O_Shea],,,,,,
 odsi,1308,tcp,Optical Domain Service Interconnect (ODSI),[K_Arvind],[K_Arvind],,,,,,
 odsi,1308,udp,Optical Domain Service Interconnect (ODSI),[K_Arvind],[K_Arvind],,,,,,
-jtag-server,1309,tcp,JTAG server,[Andrew_Draper],[Andrew_Draper],,,,,,
-jtag-server,1309,udp,JTAG server,[Andrew_Draper],[Andrew_Draper],,,,,,
+jtag-server,1309,tcp,JTAG server,[Altera_Corporation],[Kok_Kuan_Chang],,2026-04-09,,,,
+jtag-server,1309,udp,JTAG server,[Altera_Corporation],[Kok_Kuan_Chang],,2026-04-09,,,,
 husky,1310,tcp,Husky,[Mark_Zang],[Mark_Zang],,,,,,
 husky,1310,udp,Husky,[Mark_Zang],[Mark_Zang],,,,,,
 rxmon,1311,tcp,RxMon,[Javier_Jiminez],[Javier_Jiminez],,,,,,
@@ -8386,8 +8386,8 @@ d-cinema-csp,4170,tcp,SMPTE Content Synchonization Protocol,[Michael_Karagosian]
 ,4170,udp,Reserved,,,,,,,,
 ml-svnet,4171,tcp,Maxlogic Supervisor Communication,[Taha_Paksu],[Taha_Paksu],2009-12-21,,,,,
 ,4171,udp,Reserved,,,,,,,,
-pcoip,4172,tcp,PC over IP,[Teradici],[Jeff_Dillabough],2009-12-23,2012-03-06,,,,
-pcoip,4172,udp,PC over IP,[Teradici],[Jeff_Dillabough],2009-12-23,2012-03-06,,,,
+pcoip,4172,tcp,PC over IP,[HP_Inc_2],[Jeff_Jeansonne],2009-12-23,2026-03-10,,,,
+pcoip,4172,udp,PC over IP,[HP_Inc_2],[Jeff_Jeansonne],2009-12-23,2026-03-10,,,,
 ,4173,tcp,Reserved,,,,,,,,
 mma-discovery,4173,udp,MMA Device Discovery,[MIDI_Manufacturers_Assoc_Inc],[Tom_White],2011-11-14,,,,,
 smcluster,4174,tcp,StorMagic Cluster Services,[Chris_Farey],[Chris_Farey],2011-03-09,,,,,
@@ -8741,7 +8741,10 @@ mcp,4458,udp,Matrix Configuration Protocol,[Tim_DeBaillie],[Tim_DeBaillie],2006-
 ,4459,,Unassigned,,,,,,,,
 ntske,4460,tcp,Network Time Security Key Establishment,[IESG],[IETF_Chair],2020-04-07,,[RFC8915],,,
 ,4460,udp,Reserved,,,,,,,,
-,4461-4483,,Unassigned,,,,,,,,
+,4461-4479,,Unassigned,,,,,,,,
+agtp,4480,tcp,Agent Transfer Protocol,[Chris_Hood],[Chris_Hood],2026-04-30,,,,,
+agtp-quic,4480,udp,Agent Transfer Protocol over QUIC,[Chris_Hood],[Chris_Hood],2026-04-30,,,,,
+,4481-4483,,Unassigned,,,,,,,,
 hpssmgmt,4484,tcp,hpssmgmt service,[David_Straw],[David_Straw],2005-11,,,,,
 hpssmgmt,4484,udp,hpssmgmt service,[David_Straw],[David_Straw],2005-11,,,,,
 assyst-dr,4485,tcp,Assyst Data Repository Service,[Albert_Cester],[Albert_Cester],2008-08-26,,,,,
@@ -9061,7 +9064,9 @@ unified-bus,4792,tcp,IP Routable Unified Bus,[Huawei],[Wei_Pan],2022-07-08,2023-
 unified-bus,4792,udp,IP Routable Unified Bus,[Huawei],[Wei_Pan],2022-07-08,2023-04-10,,,,
 ,4793,tcp,Reserved,,,,,,,,
 uet,4793,udp,Ultra Ethernet Transport,[Ultra_Ethernet_Consortium],[Vivek_Kashyap],2025-06-16,,,,,
-,4794-4799,,Unassigned,,,,,,,,
+,4794,tcp,Reserved,,,,,,,,
+veroce,4794,udp,veRoCE Transport Protocol,[ByteDance],[Dai_Huichen],2026-03-06,,,,,
+,4795-4799,,Unassigned,,,,,,,,
 iims,4800,tcp,Icona Instant Messenging System,,,,,,,,
 iims,4800,udp,Icona Instant Messenging System,,,,,,,,
 iwec,4801,tcp,Icona Web Embedded Chat,,,,,,,,
@@ -9508,7 +9513,7 @@ scte104,5167,udp,SCTE104 Connection,[Thomas_Russell],[Thomas_Russell],2005-05,,,
 scte30,5168,tcp,SCTE30 Connection,[Thomas_Russell],[Thomas_Russell],2005-05,,,,,
 scte30,5168,udp,SCTE30 Connection,[Thomas_Russell],[Thomas_Russell],2005-05,,,,,
 ,5169-5171,,Unassigned,,,,,,,,
-pcoip-mgmt,5172,tcp,PC over IP Endpoint Management,[Teradici_2],[Paul_Helter],2014-04-28,,,,,
+pcoip-mgmt,5172,tcp,PC over IP Endpoint Management,[HP_Inc_2],[Jeff_Jeansonne],2014-04-28,2026-03-10,,,,
 ,5172,udp,Reserved,,,,,,,,
 ,5173-5189,,Unassigned,,,,,,,,
 aol,5190,tcp,America-Online,[Marty_Lyons],[Marty_Lyons],,,,,,
@@ -9665,9 +9670,10 @@ hpbladems,5316,tcp,HPBladeSystem Monitor Service,[Alan_Minchew],[Alan_Minchew],2
 ,5316,udp,Unassigned,,,2011-05-16,,,,,
 hpdevms,5317,tcp,HP Device Monitor Service,[Alan_Minchew],[Alan_Minchew],2011-05-16,,,,,
 ,5317,udp,Reserved,,,,,,,,
-pkix-cmc,5318,tcp,PKIX Certificate Management using CMS (CMC),[IESG],[IETF_Chair],,2026-02-13,[RFC-ietf-lamps-rfc5273bis-11],,,
+pkix-cmc,5318,tcp,PKIX Certificate Management using CMS (CMC),[IESG],[IETF_Chair],,2026-02-13,[RFC10003],,,
 ,5318,udp,Reserved,,,,,,,,
-,5319,,Unassigned,,,,,,,,
+roughtime,5319,tcp,Roughtime time synchronization,[IESG],[IETF_Chair],2026-03-27,,[RFC-ietf-ntp-roughtime-19],,,
+roughtime,5319,udp,Roughtime time synchronization,[IESG],[IETF_Chair],2026-03-27,,[RFC-ietf-ntp-roughtime-19],,,
 bsfserver-zn,5320,tcp,Webservices-based Zn interface of BSF,[Bert_Paul],[Bert_Paul],2008-05-01,,,,,
 ,5320,udp,Reserved,,,,,,,,
 bsfsvr-zn-ssl,5321,tcp,Webservices-based Zn interface of BSF over SSL,[Bert_Paul],[Bert_Paul],2008-07-03,,,,,
@@ -9861,7 +9867,7 @@ psl-management,5507,tcp,PowerSysLab Electrical Management,[PowerSysLab],[Lucas_L
 matter,5540,tcp,Matter Operational Discovery and Communi,[Connectivity_Standards_Alliance],[Aron_Rosenberg],2021-07-16,,,,,
 matter,5540,udp,Matter Operational Discovery and Communi,[Connectivity_Standards_Alliance],[Aron_Rosenberg],2021-07-16,,,,,
 ,5541-5542,,Unassigned,,,,,,,,
-qftest-licserve,5543,tcp,QF-Test License Server,[Quality_First_Software_GmbH],[Gregor_Schmid],2024-01-05,,,,,
+qftest-lic-mcp,5543,tcp,QF-Test License Server / QF-Test MCP Server,[Quality_First_Software_GmbH],[Gregor_Schmid],2024-01-05,2026-09-04,,,,
 ,5543,udp,Reserved,,,,,,,,
 ,5544-5549,,Unassigned,,,,,,,,
 cbus,5550,tcp,Model Railway control using the CBUS message protocol,[MERG],[Pete_Brownlow],2017-01-03,,,,,
@@ -10468,17 +10474,17 @@ clariion-evr01,6389,udp,clariion-evr01,[Dave_DesRoches],[Dave_DesRoches],,,,,,
 metaedit-ws,6390,tcp,MetaEdit+ WebService API,[Steven_Kelly],[Steven_Kelly],2007-11-12,,,,,
 metaedit-ws,6390,udp,MetaEdit+ WebService API,[Steven_Kelly],[Steven_Kelly],2007-11-12,,,,,
 ,6391-6399,,Unassigned,,,,,,,,
-boe-cms,6400,,Business Objects CMS contact port,[Wade_Richards],[Wade_Richards],2008-05-05,,,,,
-boe-was,6401,,boe-was,[Wade_Richards],[Wade_Richards],2008-05-05,,,,,
-boe-eventsrv,6402,,boe-eventsrv,[Wade_Richards],[Wade_Richards],2008-05-05,,,,,
-boe-cachesvr,6403,,boe-cachesvr,[Wade_Richards],[Wade_Richards],2008-05-05,,,,,
-boe-filesvr,6404,,Business Objects Enterprise internal server,[Wade_Richards],[Wade_Richards],2008-05-05,,,,,
-boe-pagesvr,6405,,Business Objects Enterprise internal server,[Wade_Richards],[Wade_Richards],2008-05-05,,,,,
-boe-processsvr,6406,,Business Objects Enterprise internal server,[Wade_Richards],[Wade_Richards],2008-05-05,,,,,
-boe-resssvr1,6407,,Business Objects Enterprise internal server,[Wade_Richards],[Wade_Richards],2008-05-05,,,,,
-boe-resssvr2,6408,,Business Objects Enterprise internal server,[Wade_Richards],[Wade_Richards],2008-05-05,,,,,
-boe-resssvr3,6409,,Business Objects Enterprise internal server,[Wade_Richards],[Wade_Richards],2008-05-05,,,,,
-boe-resssvr4,6410,,Business Objects Enterprise internal server,[Wade_Richards],[Wade_Richards],2008-05-05,,,,,
+boe-cms,6400,,Business Objects CMS contact port,[SAP_2],[Giriraj_Harapanahalli],2008-05-05,2026-05-27,,,,
+boe-was,6401,,boe-was,[SAP_2],[Giriraj_Harapanahalli],2008-05-05,2026-05-27,,,,
+boe-eventsrv,6402,,boe-eventsrv,[SAP_2],[Giriraj_Harapanahalli],2008-05-05,2026-05-27,,,,
+boe-cachesvr,6403,,boe-cachesvr,[SAP_2],[Giriraj_Harapanahalli],2008-05-05,2026-05-27,,,,
+boe-filesvr,6404,,Business Objects Enterprise internal server,[SAP_2],[Giriraj_Harapanahalli],2008-05-05,2026-05-27,,,,
+boe-pagesvr,6405,,Business Objects Enterprise internal server,[SAP_2],[Giriraj_Harapanahalli],2008-05-05,2026-05-27,,,,
+boe-processsvr,6406,,Business Objects Enterprise internal server,[SAP_2],[Giriraj_Harapanahalli],2008-05-05,2026-05-27,,,,
+boe-resssvr1,6407,,Business Objects Enterprise internal server,[SAP_2],[Giriraj_Harapanahalli],2008-05-05,2026-05-27,,,,
+boe-resssvr2,6408,,Business Objects Enterprise internal server,[SAP_2],[Giriraj_Harapanahalli],2008-05-05,2026-05-27,,,,
+boe-resssvr3,6409,,Business Objects Enterprise internal server,[SAP_2],[Giriraj_Harapanahalli],2008-05-05,2026-05-27,,,,
+boe-resssvr4,6410,,Business Objects Enterprise internal server,[SAP_2],[Giriraj_Harapanahalli],2008-05-05,2026-05-27,,,,
 ,6411-6416,,Unassigned,,,,,,,,
 faxcomservice,6417,tcp,Faxcom Message Service,[Albert_Leung],[Albert_Leung],2006-04,,,,,
 faxcomservice,6417,udp,Faxcom Message Service,[Albert_Leung],[Albert_Leung],2006-04,,,,,
@@ -10636,7 +10642,7 @@ mcer-port,6510,udp,MCER Port,[Portnoy_Boxman],[Portnoy_Boxman],,,,,,
 ,6511,tcp,Reserved,,,,,,,,
 dccp-udp,6511,udp,Datagram Congestion Control Protocol Encapsulation for NAT Traversal,[IESG],[IETF_Chair],,,[RFC6773],,,
 ,6512-6512,,Unassigned,,,,,,,,
-netconf-tls,6513,tcp,NETCONF over TLS,[IESG],[IETF_Chair],,2024-01-24,[RFC7589][RFC-ietf-netconf-over-tls13-04],,,
+netconf-tls,6513,tcp,NETCONF over TLS,[IESG],[IETF_Chair],,2024-01-24,[RFC7589][RFC9918],,,
 ,6513,udp,Reserved,,,,,,,,
 syslog-tls,6514,tcp,Syslog over TLS,,,,,[RFC5425],,,
 syslog-tls,6514,udp,syslog over DTLS,,,,,[RFC6012],,,
@@ -10695,7 +10701,10 @@ mstmg-sstp,6601,tcp,Microsoft Threat Management Gateway SSTP,[Ori_Yosefi],[Ori_Y
 ,6601,udp,Reserved,,,,,,,,
 wsscomfrmwk,6602,tcp,Windows WSS Communication Framework,[Rong_Yu],[Rong_Yu],2010-08-10,,,,,
 ,6602,udp,Reserved,,,,,,,,
-,6603-6618,,Unassigned,,,,,,,,
+,6603-6609,,Unassigned,,,,,,,,
+bencher,6610,tcp,Bencher API,[Bencher],[Everett_Pompeii],2026-06-17,,,,,
+bencher,6610,udp,Bencher API,[Bencher],[Everett_Pompeii],2026-06-17,,,,,
+,6611-6618,,Unassigned,,,,,,,,
 odette-ftps,6619,tcp,ODETTE-FTP over TLS/SSL,[Ieuan_Friend],[Ieuan_Friend],2006-03,,[RFC5024],,,
 odette-ftps,6619,udp,ODETTE-FTP over TLS/SSL,[Ieuan_Friend],[Ieuan_Friend],2006-03,,[RFC5024],,,
 kftp-data,6620,tcp,Kerberos V5 FTP Data,[Robert_J_Scott],[Robert_J_Scott],2005-08,,,,,
@@ -11020,8 +11029,8 @@ rothaga,7117,tcp,Encrypted chat and file transfer service,[Arcadian_Computers],[
 virprot-lm,7121,tcp,Virtual Prototypes License Manager,[Victor_Galis],[Victor_Galis],,,,,,
 virprot-lm,7121,udp,Virtual Prototypes License Manager,[Victor_Galis],[Victor_Galis],,,,,,
 ,7122,,Unassigned,,,,,,,,
-snif,7123,tcp,End-to-end TLS Relay Control Connection,[VESvault_Corp],[Jim_Zubov],2021-12-24,,,,,
-,7123,udp,Reserved,,,,,,,,
+snif,7123,tcp,SNIF End-to-End TLS Relay Control Connection,[VESvault_Corp],[Jim_Zubov],2021-12-24,2026-07-22,"[draft-zubov-snif-05, Section 4.3]",,,
+snif,7123,udp,SNIF End-to-End TLS Relay over QUIC,[VESvault_Corp],[Jim_Zubov],2026-07-22,2026-07-22,"[draft-zubov-snif-05, Section 4.4]",,,
 ,7124-7127,,Unassigned,,,,,,,,
 scenidm,7128,tcp,intelligent data manager,[Paul_Ignatius],[Paul_Ignatius],2006-03,,,,,
 scenidm,7128,udp,intelligent data manager,[Paul_Ignatius],[Paul_Ignatius],2006-03,,,,,
@@ -12113,7 +12122,10 @@ apani4,9163,tcp,apani4,[Neal_Taylor],[Neal_Taylor],,,,,,
 apani4,9163,udp,apani4,[Neal_Taylor],[Neal_Taylor],,,,,,
 apani5,9164,tcp,apani5,[Neal_Taylor],[Neal_Taylor],,,,,,
 apani5,9164,udp,apani5,[Neal_Taylor],[Neal_Taylor],,,,,,
-,9165-9190,,Unassigned,,,,,,,,
+,9165-9182,,Unassigned,,,,,,,,
+sirius-agent,9183,tcp,Sirius Configuration Agent,[Sirius_Computer_Inc],[Jason_Van_der_Schyff],2026-03-09,,,,,
+sirius-agent,9183,udp,Sirius Configuration Agent,[Sirius_Computer_Inc],[Jason_Van_der_Schyff],2026-03-09,,,,,
+,9184-9190,,Unassigned,,,,,,,,
 sun-as-jpda,9191,tcp,Sun AppSvr JPDA,[Abhijit_Kumar],[Abhijit_Kumar],2005-11,,,,,
 sun-as-jpda,9191,udp,Sun AppSvr JPDA,[Abhijit_Kumar],[Abhijit_Kumar],2005-11,,,,,
 ,9192-9199,,Unassigned,,,,,,,,
@@ -13420,7 +13432,7 @@ binkp,24554,udp,BINKP,[Maxim_Masiutin],[Maxim_Masiutin],,2020-06-02,,,,
 bilobit,24577,tcp,bilobit Service,[bilobit_GmbH],[Martin_Schmuker],2014-08-15,,,,,
 bilobit-update,24577,udp,bilobit Service Update,[bilobit_GmbH],[Martin_Schmuker],2014-08-15,,,,,
 ,24578-24600,,Unassigned,,,,,,,,
-udpstp,24601,udp,UDP-based IP-Layer Capacity and performance measurement protocol,[IESG],[IETF_Chair],2025-09-26,,[RFC-ietf-ippm-capacity-protocol-25],,,
+udpstp,24601,udp,UDP-based IP-Layer Capacity and Performance Measurement protocol,[IESG],[IETF_Chair],2025-09-26,,[RFC9946],,,
 ,24601,tcp,Reserved,,,,,,,,
 ,24602-24665,,Unassigned,,,,,,,,
 sdtvwcam,24666,tcp,Service used by SmarDTV to communicate between a CAM and a second screen application,[SmarDTV],[Vincent_Demortier],2015-03-04,,,,,
@@ -13614,7 +13626,10 @@ gs-realtime,30400,tcp,GroundStar RealTime System,[INFORM_GmbH],[Detlef_Hilger],2
 ,30401-30831,,Unassigned,,,,,,,,
 samsung-disc,30832,udp,Samsung Convergence Discovery Protocol,[Samsung_2],[Young_Ki_Kim],2013-05-29,,,,,
 ,30832,tcp,Reserved,,,,,,,,
-,30833-30998,,Unassigned,,,,,,,,
+,30833-30938,,Unassigned,,,,,,,,
+dilithium3,30939,tcp,"Persistent peer-to-peer connections for block propagation, transaction relay, and BFT consensus message exchange.",[Juan_Jose_Todoli_de_Torres],[Juan_Jose_Todoli_de_Torres],2026-05-28,,,,,
+dilithium3,30939,udp,Kademlia DHT peer discovery and routing table maintenance.,[Juan_Jose_Todoli_de_Torres],[Juan_Jose_Todoli_de_Torres],2026-05-28,,,,,
+,30940-30998,,Unassigned,,,,,,,,
 ovobs,30999,tcp,OpenView Service Desk Client,[Service_Desk_Product],[Service_Desk_Product],2006-05,,,,,
 ovobs,30999,udp,OpenView Service Desk Client,[Service_Desk_Product],[Service_Desk_Product],2006-05,,,,,
 ,31000-31015,,Unassigned,,,,,,,,
@@ -13761,13 +13776,17 @@ p-net-remote,34379,udp,P-Net on IP remote,[Kurt_Nissen],[Kurt_Nissen],2004-02,,,
 dhanalakshmi,34567,tcp,dhanalakshmi.org EDI Service,[Girish_Gopalakrishna],[Girish_Gopalakrishna],2010-04-20,,,,,
 edi_service,34567,udp,dhanalakshmi.org EDI Service,[Girish_Gopalakrishna],[Girish_Gopalakrishna],2016-10-26,,,,,
 ,34568-34961,,Unassigned,,,,,,,,
-profinet-rt,34962,tcp,PROFInet RT Unicast,[Peter_Wenzel],[Peter_Wenzel],2004-11,,,,,
-profinet-rt,34962,udp,PROFInet RT Unicast,[Peter_Wenzel],[Peter_Wenzel],2004-11,,,,,
-profinet-rtm,34963,tcp,PROFInet RT Multicast,[Peter_Wenzel],[Peter_Wenzel],2004-11,,,,,
-profinet-rtm,34963,udp,PROFInet RT Multicast,[Peter_Wenzel],[Peter_Wenzel],2004-11,,,,,
-profinet-cm,34964,tcp,PROFInet Context Manager,[Peter_Wenzel],[Peter_Wenzel],2004-11,,,,,
-profinet-cm,34964,udp,PROFInet Context Manager,[Peter_Wenzel],[Peter_Wenzel],2004-11,,,,,
-,34965-34979,,Unassigned,,,,,,,,
+profinet-rt,34962,tcp,PROFInet RT Unicast,[PNO_PROFIBUS_Nutzerorganisation_e.V.],[Dietmar_Bohn],2004-11,2026-03-16,,,,
+profinet-rt,34962,udp,PROFInet RT Unicast,[PNO_PROFIBUS_Nutzerorganisation_e.V.],[Dietmar_Bohn],2004-11,2026-03-16,,,,
+profinet-rtm,34963,tcp,PROFInet RT Multicast,[PNO_PROFIBUS_Nutzerorganisation_e.V.],[Dietmar_Bohn],2004-11,2026-03-16,,,,
+profinet-rtm,34963,udp,PROFInet RT Multicast,[PNO_PROFIBUS_Nutzerorganisation_e.V.],[Dietmar_Bohn],2004-11,2026-03-16,,,,
+profinet-cm,34964,tcp,PROFInet Context Manager,[PNO_PROFIBUS_Nutzerorganisation_e.V.],[Dietmar_Bohn],2004-11,2026-03-16,,,,
+profinet-cm,34964,udp,PROFInet Context Manager,[PNO_PROFIBUS_Nutzerorganisation_e.V.],[Dietmar_Bohn],2004-11,2026-03-16,,,,
+profinet-cm-sec,34965,tcp,PROFINET secure connection management and key provisioning,[PNO_PROFIBUS_Nutzerorganisation_e.V.],[Dietmar_Bohn],2026-03-10,,,,,
+profinet-cm-sec,34965,udp,PROFINET secure connection management and key provisioning,[PNO_PROFIBUS_Nutzerorganisation_e.V.],[Dietmar_Bohn],2026-03-10,,,,,
+,34966,tcp,Reserved,,,,,,,,
+profinet-rt-sec,34966,udp,PROFINET secure real-time data transfer over UDP (unicast and multicast),[PNO_PROFIBUS_Nutzerorganisation_e.V.],[Dietmar_Bohn],2026-03-10,,,,,
+,34967-34979,,Unassigned,,,,,,,,
 ethercat,34980,tcp,EtherCAT Port,[Martin_Rostan],[Martin_Rostan],2003-11,,,,,
 ethercat,34980,udp,EtherCAT Port,[Martin_Rostan],[Martin_Rostan],2003-11,,,,,
 ,34981-34999,,Unassigned,,,,,,,,
@@ -14212,6 +14231,8 @@ a-d-sync,,,Altos Design Synchronization protocol,[David_Lasker],[David_Lasker],,
 abi-instrument,,,Applied Biosystems Universal Instrument Framework,[ThermoFisher_Scientific],[Carlo_Quiñónez],,2021-07-27,,,,"Defined TXT keys:   product=<short product name/model>
   description=<readable name>
   version=<firmware/instrument controller version>"
+ab-secure,,tcp,AB Secure Protocol,[Saso_Ahmed],[Saso_Ahmed],2026-05-29,,,,,Defined TXT keys: None
+ab-secure,,udp,AB Secure Protocol,[Saso_Ahmed],[Saso_Ahmed],2026-05-29,,,,,Defined TXT keys: None
 accessdata-f2d,,,FTK2 Database Discovery Service,[Rick_Russell],[Rick_Russell],,,,,,Defined TXT keys: Proprietary
 accessdata-f2w,,,FTK2 Backend Processing Agent Service,[Rick_Russell],[Rick_Russell],,,,,,Defined TXT keys: Proprietary
 accessone,,,Strix Systems 5S/AccessOne protocol,[Scott_Herscher_2],[Scott_Herscher_2],,,,,,Defined TXT keys: None
@@ -14247,6 +14268,7 @@ affinity-docs0,,tcp,Affinity Designer document sharing,[Serif_Europe_Ltd],[Tom_L
 affinity-docs1,,tcp,Affinity Photo document sharing,[Serif_Europe_Ltd],[Tom_Lachecki],2023-03-30,,,,,Defined TXT keys: Proprietary
 affinity-docs2,,tcp,Affinity Publisher document sharing,[Serif_Europe_Ltd],[Tom_Lachecki],2023-03-30,,,,,Defined TXT keys: Proprietary
 affinity-cntent,,tcp,Affinity content sharing,[Serif_Europe_Ltd],[Tom_Lachecki],2023-03-30,,,,,Defined TXT keys: Proprietary
+ai-adp,,tcp,AI Agent Discovery Protocol (ADP),[Harry_Lian],[Harry_Lian],2026-06-12,,[draft-pro-adp-agent-discovery-00],,,Defined TXT keys: None
 airdrop,,tcp,Airdrop,[Apple_Inc],[Marc_Krochmal_2],2012-03-02,,,,,"Defined TXT keys: flags, phash, ehash, cname"
 airmate,,tcp,Airmate interworking protocol,[Myriel_Aviation_-_Airmate],[Daniel_Mavrakis_3],2020-09-21,,,,,Defined TXT keys: proprietary
 airmate,,udp,Airmate interworking protocol,[Myriel_Aviation_-_Airmate],[Daniel_Mavrakis_3],2020-09-21,,,,,Defined TXT keys: proprietary
@@ -14341,6 +14363,7 @@ blackbook,,,Little Black Book Information Exchange Protocol,[David_HM_Spector][P
   version=<application version/build number>
   protovers=<version of protocol in use by by this application>"
 bluevertise,,udp,BlueVertise Network Protocol (BNP),[Fabrizio_Guglielmino],[Fabrizio_Guglielmino],,,,,,Defined TXT keys: role=<master or slave>
+boardgame,,tcp,Two-player board game play,[Tianren_Chen],[Tianren_Chen],2026-08-05,,[https://github.com/chentianren0/MiniXiangqi/blob/main/docs/boardgame-protocol.md],,,Defined TXT keys: None
 boardplus,,tcp,board plus application transfer protocol,[CX5_SOFTWARE],[Yohei_Yoshihara],2013-02-04,,,,,Defined TXT keys: None
 booked-sync,,tcp,Booked communication protocol - Sharing And Sync Service,[Sören_Havemester],[Sören_Havemester],2013-02-18,,,,,"Defined TXT keys: Edition, Version, Public Shares, Machine ID, Machine Name"
 bookworm,,,Bookworm Client Discovery,[Arne_Dirks],[Arne_Dirks],,,,,,Defined TXT keys: flavors
@@ -14357,6 +14380,8 @@ breas,,tcp,Breas,[Breas_Medical_AB],[Jonas_Sjostedt],2015-09-09,,,,,Defined TXT 
 breas,,udp,Breas,[Breas_Medical_AB],[Jonas_Sjostedt],2015-09-09,,,,,Defined TXT keys: None
 bri,,,RFID Reader Basic Reader Interface,[Thaddeus_Ternes],[Thaddeus_Ternes],,,,,,Defined TXT keys: None
 bridgeprotocol,,tcp,JSON RPC Bridge Protocol,[Michel_Stam_2],[Michel_Stam_2],2012-11-20,,,,,"Defined TXT keys:  path, version"
+brocoli-concert,,tcp,brocoliconcert telecom,[brocoliconcert.corp],[Jang_Hwanhee],2026-05-26,,,,,Defined TXT keys: None
+brski-pledge,,tcp,The Bootstrapping Remote Secure Key Infrastructure Pledge,[IESG],[IETF_Chair],2026-05-11,,[RFC-ietf-anima-brski-prm-23],,,Defined TXT keys: None
 brski-proxy,,tcp,The Bootstrapping Remote Secure Key Infrastructure Proxy,[IESG],[IETF_Chair],2020-04-29,,[RFC8995],,,Defined TXT keys: None
 brski-reg-cmp,,tcp,"Bootstrapping Remote Secure Key Infrastructure
 registrar with CMP capabilities according to the Lightweight CMP
@@ -14511,6 +14536,7 @@ enphase-envoy,,tcp,Enphase Energy Envoy,[Enphase_Energy_Inc],[Chris_Eich],2011-1
       - protovers
       - serialnum"
 ep,,,Endpoint Protocol (EP) for use in Home Automation systems,[Tommy_van_der_Vorst],[Tommy_van_der_Vorst],,,,,,Defined TXT keys: dns-sd_mdns
+esiur,,tcp,Esiur distributed resource protocol,[Ahmed_Kh_Zamil],[Ahmed_Kh_Zamil],2026-09-02,,,,,Defined TXT keys: None
 esp,,tcp,Extensis Server Protocol,[Loren_Barr],[Loren_Barr],2006-12,,,,,Defined TXT keys: none
 est,,tcp,Enrollment Over Secure Transport,[Jack_Visoky],[Jack_Visoky],2017-10-06,,,,,[RFC7030]. Defined TXT keys: None
 est-coaps,,udp,EST over secure CoAP (EST-coaps),[Toerless_Eckert_3],[Toerless_Eckert_3],2022-05-03,2022-05-04,,,,[RFC9148]. Defined TXT keys: None
@@ -14820,6 +14846,7 @@ mielesemiprof,,tcp,Miele protocol for semi prof. appliances,[Miele_and_Cie._KG],
 mist,,tcp,"A Medical Interoperability Service Type, used to identify medical devices providing network interfaces.",[Jon_Griffeth],[Jon_Griffeth],2017-01-12,,,,,Defined TXT keys: https://www.praesentia.com/medkit/mist-service-type (dn dt md mf pr sn vn)
 mles,,tcp,Mles is a client-server data distribution protocol targeted to serve as a lightweight and reliable distributed publish/subscribe database service.,[Juhamatti_Kuusisaari],[Juhamatti_Kuusisaari],2017-02-24,2024-01-05,,,,Defined TXT keys: None
 mmm,,tcp,"Provides a client with access to the Mathematical Mesh, a user-focused PKI.",[Phillip_Hallam-Baker],[Phillip_Hallam-Baker],2015-11-18,,,,,Defined TXT keys: None
+mms-edgerouter,,tcp,Maritime Messaging Service Edge Router,[Radio_Technical_Commission_for_Maritime_Services],[RTCM_President_or_Technical_Officer],2026-03-18,,,,,Defined TXT keys: None
 mn-passage,,tcp,A Remote Control Application service used to control Computers on a Local Area Network,[Midnight_Oil_Enterprises_LLC],[Dan_Corkill],2013-07-09,,,,,Defined TXT keys: inherited from bonjour/iOS multipeer connectivity
 mn-passage,,udp,A Remote Control Application service used to control Computers on a Local Area Network,[Midnight_Oil_Enterprises_LLC],[Dan_Corkill],2013-07-09,,,,,Defined TXT keys: inherited from bonjour/iOS multipeer connectivity
 modolansrv,,,modo LAN Services,[Matt_Craig],[Matt_Craig],,,,,,Defined TXT keys: None
@@ -14896,6 +14923,8 @@ odisk,,,Optical Disk Sharing,[Bob_Bradley_2],[Bob_Bradley_2],,,,,,"Defined TXT k
 officetime-sync,,,OfficeTime Synchronization Protocol,[Support],[Support],,,,,,Defined TXT keys: None
 ofocus-conf,,,OmniFocus setting configuration,[Timothy_J_Wood],[Timothy_J_Wood],,,,,,Defined TXT keys: None
 ofocus-sync,,,OmniFocus document synchronization,[Timothy_J_Wood],[Timothy_J_Wood],,,,,,Defined TXT keys: Proprietary
+ok-connect,,tcp,Peer-to-peer nearby audio communication,[Educacion_Global],[Luis_Xavier_Padilla_Sierra],2026-08-17,,,,,"Defined TXT keys: txtvers,protovers"
+ok-control,,tcp,Peer control and application data,[Educacion_Global],[Luis_Xavier_Padilla_Sierra],2026-08-17,,,,,"Defined TXT keys: txtvers,protovers"
 ola,,tcp,Web Interface for the Open Lighting Architecture Software,[Open_Lighting_Project],[Simon_Newton_2],2013-12-09,2014-02-25,,,,"Subtypes: _www-http
       Defined TXT keys: None"
 olpc-activity1,,udp,One Laptop per Child activity,[One_Laptop_per_Child],[One_Laptop_per_Child],,,,,,Defined TXT keys: Shared_Activity_Protocol_1.0
@@ -14986,6 +15015,7 @@ qbox,,,QBox Appliance Locator,[Geoff_Back_4],[Geoff_Back_4],,,,,,Defined TXT key
 qttp,,,QuickTime Transfer Protocol,[Stuart_Cheshire],[Stuart_Cheshire],,,,,,Defined TXT keys: u=<username> p=<password> path=<path to document> (Same as for _http._tcp)
 quad,,tcp,Distributed Game Data,[Niall_Hogg],[Niall_Hogg],2011-10-25,,,,,Defined TXT keys: Proprietary
 quinn,,,Quinn Game Server,[Simon_Haertel],[Simon_Haertel],,,,,,Defined TXT keys: None
+qwady-peer,,tcp,Encrypted nearby Peer media exchange,[Qwady_Solutions_LLC],[Joseph_May],2026-07-23,,,,,Defined TXT keys: None
 qwizcollab,,tcp,"Broadcast of Qwizdom Presentation sessions for joining by a client, such as Qwizdom Notes+.",[Qwizdom_Inc.],[Matthew_Owings],2015-09-21,,,,,Defined TXT keys: None
 rakket,,,Rakket Client Protocol,[Orion_Reblitz_Richar],[Orion_Reblitz_Richar],,,,,,Defined TXT keys: None
 radicle-node,,,Radicle peer to peer network,[Radicle],[Lorenz_Leutgeb],2025-08-15,,,,,"Defined TXT Keys: nid=<Node ID>, network=<Name of Network, e.g. 'main' or 'test'>, version=<Version Number>"
@@ -15036,6 +15066,7 @@ rsmp-server,,,Remote System Management Protocol (Server Instance),[Geoff_Back_3]
 rubygems,,,RubyGems GemServer,[Rich_Kilmer],[Rich_Kilmer],,,,,,Defined TXT keys: None
 rxxmiele,,tcp,Miele protocol robot cleaners,[Miele_and_Cie._KG],[Nils_Langhammer],2018-04-20,,,,,Defined TXT keys: txtvers and proprietary keys
 rym-rrc,,tcp,Raymarine remote control protocol,[Raymarine_UK_Limited],[Geoffrey_Beer],2012-05-24,2012-06-04,,,,"Defined TXT keys: raymarine-mfd-rrc-version, raymarine-mfd-model, raymarine-mfd-serial"
+s2connect,,tcp,S2 Connect energy management protocol,[TNO],[Wilco_Wijbrandi],2026-03-27,,,,,Defined TXT Keys: [https://docs.s2standard.org/docs/communication-layer/discovery-pairing-authentication/#dns-sd-based-discovery]
 safarimenu,,,Safari Menu,[Jesus_De_Meyer],[Jesus_De_Meyer],,,,,,Defined TXT keys: None
 sallingbridge,,,Salling Clicker Sharing,[Jonas_Salling],[Jonas_Salling],,,,,,Defined TXT keys: None
 sallingclicker,,,Salling Clicker Service,[Jonas_Salling],[Jonas_Salling],,,,,,Defined TXT keys: None
@@ -15059,6 +15090,7 @@ scoop-sftp,,udp,The service name is used by the SFTP protocol to upload log file
 scpi-raw,,,IEEE 488.2 (SCPI) Socket,[Nick_Barendt_3],[Nick_Barendt_3],,,,,,Defined TXT keys: None
 scpi-telnet,,,IEEE 488.2 (SCPI) Telnet,[Nick_Barendt_3],[Nick_Barendt_3],,,,,,Defined TXT keys: None
 sdsharing,,,Speed Download,[Yazsoft],[Yazsoft],,,,,,Defined TXT keys: None
+secugen-connect,,tcp,SecuGen Connect local biometric bridge,[SecuGen_Corporation],[SecuGen_Corporation],2026-09-04,,,,,Defined TXT keys: None
 see,,,SubEthaEdit 2,[TheCodingMonkeys],[TheCodingMonkeys],,,,,,"Defined TXT keys: txtvers=1, name=<Full Name>, userid=<User ID>, version=2"
 seeCard,,,seeCard,[Stefan_Pantke],[Stefan_Pantke],,,,,,Defined TXT keys: None
 senteo-http,,,Senteo Assessment Software Protocol,[Michael_Boyle],[Michael_Boyle],,,,,,Defined TXT keys: None
@@ -15103,7 +15135,7 @@ slpda,,tcp,Remote Service Discovery in the Service Location,,,,,[RFC3832],,,
 slpda,,udp,Remote Service Discovery in the Service Location,,,,,[RFC3832],,,
 smag,,tcp,terminal access to laundry appliances,[Schulthess_Maschinen_AG],[Michael_Schwetz],2018-11-30,,,,,"Defined TXT keys: mName, tName, lName, Type, Timestamp"
 smaho,,tcp,Smart Home Device Setup,[SMAHO],[Max_Köhler],2021-11-15,,,,,"Defined TXT keys: mo, ma, fw, hw, na, id"
-smartenergy,,,Smart Energy Profile,[Robby_Simpson],[Robby_Simpson],,,,,,Defined TXT keys: See http://www.zigbee.org/SmartEnergy
+smartenergy,,,Smart Energy Profile,[Robby_Simpson],[Robby_Simpson],,2026-09-01,,,,Defined TXT keys: See IEEE Std 2030.5
 smartsocket,,tcp,home control,[Robert_Diamond],[Robert_Diamond],2012-07-06,,,,,Defined TXT keys: None
 smb,,,Server Message Block over TCP/IP,,,,,,,,Defined TXT keys: u=<username> p=<password> path=<path>
 smimeca,,tcp,Domain signing certificate for S/MIME keys,[IESG],[John_Levine],2016-07-26,,[draft-bhjl-x509-srv-01],,,Defined TXT keys: None
@@ -15112,9 +15144,9 @@ smsync,,,Syncellence file synchronization protocol,[Dialectro_Software],[Gord_Pe
       protocol=<version number>
       os=<operating system name>
       osver=<operating system version>"
-snif-cln,,tcp,End-to-end TLS Relay Client Connection,[VESvault_Corp],[Jim_Zubov],2021-12-15,,[https://snif.host/relay-proto#snif-cln],,,Defined TXT keys: None
-snif-fifo,,tcp,End-to-end TLS Relay Cluster,[VESvault_Corp],[Jim_Zubov],2021-12-15,,[https://snif.host/relay-proto#snif-fifo],,,Defined TXT keys: None
-snif-srv,,tcp,End-to-end TLS Relay Service Connection,[VESvault_Corp],[Jim_Zubov],2021-12-29,,[https://snif.host/relay-proto#snif-srv],,,Defined TXT keys: None
+snif-cln,,tcp,SNIF End-to-End TLS Relay Client Connection,[VESvault_Corp],[Jim_Zubov],2021-12-15,2026-07-22,"[draft-zubov-snif-05, Section 4.5]",,,Defined TXT keys: None
+snif-fifo,,tcp,SNIF End-to-End TLS Relay Cluster,[VESvault_Corp],[Jim_Zubov],2021-12-15,2026-07-22,"[draft-zubov-snif-05, Section 4.6]",,,Defined TXT keys: None
+snif-srv,,tcp,SNIF End-to-End TLS Relay Service Connection,[VESvault_Corp],[Jim_Zubov],2021-12-29,2026-07-22,"[draft-zubov-snif-05, Section 4.3]",,,Defined TXT keys: None
 soap,,,Simple Object Access Protocol,[Andrew_Donoho],[Andrew_Donoho],,,,,,Defined TXT keys: None
 socketcloud,,,Socketcloud distributed application framework,[Robert_Goodyear],[Robert_Goodyear],,,,,,"Defined TXT keys: system, service, process, context, direction, status, progress, health, directive, flags"
 soda,,tcp,Secure On Device API,[Smith_Micro_Software_Inc],[David_Sperling_2],2011-10-10,,,,,"Defined TXT keys: a. ssid=<Wi-Fi SSID of the device>
@@ -15217,6 +15249,8 @@ tivo-videos,,,TiVo Videos Protocol,[Developer_Support],[Developer_Support],,,,,,
 tmsensor,,tcp,Teledyne Marine Sensor,[Teledyne_Marine],[Anders_Brandt_5],2023-10-03,,,,,Defined TXT keys: None
 tmsensor,,udp,Teledyne Marine Sensor,[Teledyne_Marine],[Anders_Brandt_5],2023-10-03,,,,,Defined TXT keys: None
 todogwa,,,2Do Sync Helper Tool for Mac OS X and PCs,[Fahad_Gilani],[Fahad_Gilani],,,,,,Defined TXT keys: None
+tokenlens,,tcp,AI token usage and billing metering,[KuoChun_Fang],[KuoChun_Fang],2026-07-19,,,,,Defined TXT keys: None
+tokenlens,,udp,AI token usage and billing metering,[KuoChun_Fang],[KuoChun_Fang],2026-07-19,,,,,Defined TXT keys: None
 tomboy,,,Tomboy,[Alex_Graveley],[Alex_Graveley],,,,,,Defined TXT keys: None
 toothpicserver,,,ToothPics Dental Office Support Server,[Milton_Pulis],[Milton_Pulis],,,,,,Defined TXT keys: None
 touch-able,,,iPhone and iPod touch Remote Controllable,[Amandeep_Jawa_3],[Amandeep_Jawa_3],,,,,,"Defined TXT keys: txtvers, CtlN, DbId, Ver, DvTy, OSsi, DvSv"
@@ -15306,6 +15340,7 @@ webissync,,,WebIS Sync Protocol,[Alex_Kac],[Alex_Kac],,,,,,Defined TXT keys: Non
 wedraw,,,weDraw document sharing protocol,[Oleksandr_Zakharchuk],[Oleksandr_Zakharchuk],,,,,,Defined TXT keys: None
 whamb,,,Whamb,[Whamb],[Whamb],,,,,,Defined TXT keys: None
 whistler,,,Honeywell Video Systems,[Shankar_Prasad_2],[Shankar_Prasad_2],,,,,,Defined TXT keys: None
+wico,,tcp,Session-based protocol for embedded unit,[WISI_Group],[Patrik_Lantto],2026-08-11,,,,,Defined TXT keys: None
 wicop,,udp,WiFi Control Platform,[Santorini_LLC],[Cameron_Colpitts],2011-10-25,,,,,"Defined TXT keys: state=<state>
       loc=<location>"
 wifile,,tcp,System for transferring files between mobile device and computer in a local network,[Artyom_Nikolaev],[Artyom_Nikolaev],2016-12-23,,,,,Defined TXT keys: None

@@ -29,7 +29,6 @@ namespace ReverseProxyServer
             statisticsResult.AppendLine("-----------------------");
             statisticsResult.AppendLine($"Uptime: Running for {reverseProxy.StartedOn.CalculateLastSeen()}");
             statisticsResult.AppendLine($"API connections: {apiRequestsForInstance:N0}");
-            statisticsResult.AppendLine($"Reported IPs: {consoleManager.ReportedIPsCount:N0}");
             statisticsResult.AppendLine($"Proxy connections: {forwardConnections:N0}");
             statisticsResult.AppendLine($"Honeypot connections: {honeypotConnections:N0}");
             statisticsResult.AppendLine($"Total connections: {reverseProxy.TotalConnectionsReceived:N0}");
