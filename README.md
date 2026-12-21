@@ -1,5 +1,5 @@
 # .NET Core Reverse Proxy
-A high-performance TCP reverse proxy and honeypot built in C# on .NET 10. Designed for both traffic forwarding and honeypot monitoring, it captures and logs all connection activity in real-time to a local SQLite database.
+A high-performance TCP reverse proxy and honeypot built in C# on .NET 11. Designed for both traffic forwarding and honeypot monitoring, it captures and logs all connection activity in real-time to a local SQLite database.
 
 ## Features
 * **Forward Proxy** — Relays TCP traffic to configured target hosts with full request/response capture
