@@ -18,6 +18,18 @@ Listening endpoints are configured through `appsettings.json`. Each entry in the
 
 The `DashboardUrl` setting points to the Blazor Server dashboard's SignalR hub for real-time event streaming.
 
+### Dashboard hosting
+
+The web dashboard does not hard-code a production address: when published to IIS, configure its IP address, port and host name in the IIS site bindings. Install the matching .NET Hosting Bundle and use an application pool with no managed code. A binding cannot share an IP and port already held by the proxy; for example, IIS can listen on ports 81 and 444 while the proxy listens on ports 80 and 443. Configure an HTTPS IIS binding with a certificate for the dashboard hostname. The TCP proxy forwards traffic to its configured target, where IIS selects a site by host name. Production HTTP requests redirect to HTTPS on public port 443; the development profiles remain HTTP.
+
+To redirect at IIS before the application handles requests, add a site-level URL Rewrite rule matching HTTP requests and redirecting to the public HTTPS hostname on port 443, preserving the path and query string. Keep IIS's Require SSL option disabled on the HTTP binding so the redirect can run instead of returning HTTP 403.
+
+Configure the console's `DashboardUrl` to a trusted HTTPS URL that reaches the IIS dashboard's SignalR hub, including the host name and port required by its binding (for example, `https://proxy.example.com:444/hubs/proxy-events` when connecting directly to IIS, or `https://proxy.example.com/hubs/proxy-events` through the proxy). Ensure that name resolves to the server from the console process and that its certificate is trusted. For development, use the matching local HTTP profile URL. Set the dashboard's `Database:Path` to the proxy database and grant the IIS application pool identity the necessary access to it and its directory.
+
+In Visual Studio, start `ReverseProxyServer.Web` using the `http` profile for Kestrel on `localhost:5100`, or `IIS Express` on `localhost:5101`. These development-only launch settings do not control published IIS bindings. Adjust the console's `DashboardUrl` to match whichever dashboard instance should receive events.
+
+The dashboard has no built-in authentication. Restrict its IIS binding and network access, or add appropriate authentication and HTTPS before exposing it beyond a trusted local environment.
+
 ```json
 {
   "SentinelMode": true,
