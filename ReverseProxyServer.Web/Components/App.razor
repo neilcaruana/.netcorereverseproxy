@@ -1,5 +1,3 @@
-@inject IConfiguration Configuration
-
 <!DOCTYPE html>
 <html lang="en">
 
@@ -9,7 +7,8 @@
     <base href="/" />
     <link rel="stylesheet" href="css/bootstrap/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.2/font/bootstrap-icons.min.css" />
-    <link rel="stylesheet" href="css/app.css" />
+    <link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/v3.37.0/mapbox-gl.css" />
+    <link rel="stylesheet" href="css/app.css?v=3" />
     <link rel="icon" type="image/png" href="favicon.png" />
     <HeadOutlet />
 </head>
@@ -18,8 +17,8 @@
     <Routes />
     <script src="_framework/blazor.web.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js"></script>
-    <script async src="https://maps.googleapis.com/maps/api/js?key=@(Configuration["GoogleMaps:ApiKey"])&v=weekly&loading=async"></script>
-    <script src="js/worldmap.js"></script>
+    <script src="https://api.mapbox.com/mapbox-gl-js/v3.37.0/mapbox-gl.js"></script>
+    <script src="js/mapbox-worldview.js?v=5"></script>
     <script src="js/popuphelper.js"></script>
 </body>
 

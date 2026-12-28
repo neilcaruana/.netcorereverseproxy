@@ -1,76 +1,380 @@
+@using System.Diagnostics
+@using System.Net
 @using ReverseProxyServer.Web.Services
+@implements IAsyncDisposable
+@inject IConfiguration Configuration
+@inject IDashboardDataService DashboardService
+@inject IJSRuntime JS
 
-@* Uses CSS display to keep the Google Maps instance alive across tab switches *@
-<div style="display: @(Visible ? "block" : "none")">
-<div class="card shadow-sm">
-    <div class="card-header bg-white py-2">
-        <div class="d-flex justify-content-between align-items-center">
+<div class="world-view-panel" data-visible="@(Visible ? "true" : "false")" style="display: @(Visible ? "flex" : "none")">
+    <div class="card shadow-sm">
+        <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
             <h6 class="mb-0 fw-semibold">
                 <i class="bi bi-globe-americas me-2"></i>World View
             </h6>
             <div class="d-flex align-items-center gap-2">
-            @if (IsLoading)
-            {
-                <span class="spinner-border spinner-border-sm text-primary"></span>
-                <span class="text-muted small">Loading heatmap...</span>
-            }
-            else if (CountryCounts != null)
-            {
-                <span class="text-muted small">@CountryCounts.Count countries · @CountryCounts.Sum(c => c.ConnectionCount).ToString("N0") connections</span>
-            }
-            <button class="btn btn-sm @(RealtimeEnabled ? "btn-success" : "btn-outline-secondary")"
-                    @onclick="() => OnToggleRealtime.InvokeAsync(!RealtimeEnabled)"
-                    title="@(RealtimeEnabled ? "Live connections active" : "Show live connections")">
-                <i class="bi @(RealtimeEnabled ? "bi-broadcast" : "bi-broadcast") me-1"></i>Live
-                @if (RealtimeEnabled)
+                @if (_loadingCounts)
                 {
-                    <span class="badge bg-light text-success ms-1" style="font-size: 0.6rem;">ON</span>
+                    <span class="text-muted small">Loading country data...</span>
                 }
-            </button>
-            <div class="btn-group btn-group-sm">
-                    <button class="btn @(!DarkStyle ? "btn-primary" : "btn-outline-secondary")" @onclick="() => OnToggleStyle.InvokeAsync(false)" disabled="@(IsLoading || !DarkStyle)">
+                else if (_countryCounts != null)
+                {
+                    <span class="text-muted small">@_countryCounts.Select(c => c.CountryCode.Trim().ToUpperInvariant()).Distinct().Count() countries · @_countryCounts.Sum(c => c.ConnectionCount).ToString("N0") connections</span>
+                }
+                <button class="btn btn-sm @(_liveEnabled ? "btn-success" : "btn-outline-secondary")"
+                        @onclick="ToggleLiveAsync" disabled="@(!_initialized || _mapFailed || _liveToggling)"
+                        aria-pressed="@_liveEnabled" title="@(_liveEnabled ? "Stop live connections" : "Show live connections")">
+                    <i class="bi bi-broadcast me-1"></i>Live
+                    @if (_liveEnabled)
+                    {
+                        <span class="badge bg-light text-success ms-1" style="font-size: 0.6rem;">ON</span>
+                    }
+                </button>
+                @if (_liveEnabled && !IsConnected)
+                {
+                    <span class="text-danger small">Disconnected</span>
+                }
+                <div class="btn-group btn-group-sm" role="group" aria-label="Map style">
+                    <button class="btn @(!_darkStyle ? "btn-primary" : "btn-outline-secondary")" @onclick="() => ToggleMapStyleAsync(false)" disabled="@(!_initialized || _mapFailed || !_darkStyle)" aria-pressed="@(!_darkStyle)">
                         <i class="bi bi-sun me-1"></i>Light
                     </button>
-                    <button class="btn @(DarkStyle ? "btn-primary" : "btn-outline-secondary")" @onclick="() => OnToggleStyle.InvokeAsync(true)" disabled="@(IsLoading || DarkStyle)">
+                    <button class="btn @(_darkStyle ? "btn-primary" : "btn-outline-secondary")" @onclick="() => ToggleMapStyleAsync(true)" disabled="@(!_initialized || _mapFailed || _darkStyle)" aria-pressed="@_darkStyle">
                         <i class="bi bi-moon-stars me-1"></i>Dark
                     </button>
                 </div>
             </div>
         </div>
-    </div>
-    <div class="card-body p-0 position-relative">
-        @if (IsLoading)
-        {
-            <div class="position-absolute top-0 start-0 w-100 h-100 d-flex justify-content-center align-items-center" style="z-index:20; background:rgba(255,255,255,0.7);">
-                <div class="text-center">
-                    <div class="spinner-border text-primary" role="status"></div>
-                    <div class="text-muted small mt-2">Loading map...</div>
+        <div class="card-body p-0 position-relative world-view-map-body">
+            @if (string.IsNullOrWhiteSpace(_accessToken))
+            {
+                <div class="alert alert-warning m-3" role="alert">
+                    Configure <code>Mapbox:AccessToken</code> to display the map.
                 </div>
-            </div>
-        }
-        <div id="world-map" style="width:100%; height:520px; opacity:@(IsLoading ? "0.03" : "1"); transition:opacity 0.3s ease;"></div>
-        @if (CountryCounts is { Count: > 0 })
-        {
-            <div class="position-absolute bottom-0 start-0 m-3 p-2 bg-white rounded shadow-sm border" style="z-index:10; font-size:0.7rem;">
-                <div class="fw-semibold mb-1">Connections by Country</div>
-                <div class="d-flex align-items-center gap-1">
-                    <span class="text-muted">Low</span>
-                    <div style="width:120px; height:10px; border-radius:3px; background:linear-gradient(to right, #ffffb2, #fecc5c, #fd8d3c, #f03b20, #bd0026);"></div>
-                    <span class="text-muted">High</span>
+            }
+            @if (!string.IsNullOrWhiteSpace(_dataError))
+            {
+                <div class="alert alert-danger m-3" role="alert">@_dataError</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(_mapError))
+            {
+                <div class="alert alert-danger m-3" role="alert">@_mapError</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(_liveError))
+            {
+                <div class="alert alert-danger m-3" role="alert">@_liveError</div>
+            }
+            <div id="world-map" class="world-map-container"></div>
+            @if (_countryCounts is { Count: > 0 })
+            {
+                <div class="position-absolute bottom-0 start-0 m-3 p-2 bg-white rounded shadow-sm border" style="z-index: 1; font-size: 0.7rem; pointer-events: none;">
+                    <div class="fw-semibold mb-1">Connections by Country</div>
+                    <div class="d-flex align-items-center gap-1">
+                        <span class="text-muted">Low</span>
+                        <div style="width: 120px; height: 10px; border-radius: 3px; background: linear-gradient(to right, #ffffb2, #fecc5c, #fd8d3c, #f03b20, #bd0026);"></div>
+                        <span class="text-muted">High</span>
+                    </div>
                 </div>
-                <div class="text-muted mt-1">@CountryCounts.Count countries</div>
-            </div>
-        }
+            }
+        </div>
     </div>
-</div>
 </div>
 
 @code {
     [Parameter] public bool Visible { get; set; }
-    [Parameter] public bool IsLoading { get; set; }
-    [Parameter] public bool DarkStyle { get; set; } = true;
-    [Parameter] public bool RealtimeEnabled { get; set; }
-    [Parameter] public List<CountryConnectionCount>? CountryCounts { get; set; }
-    [Parameter] public EventCallback<bool> OnToggleStyle { get; set; }
-    [Parameter] public EventCallback<bool> OnToggleRealtime { get; set; }
+    [Parameter] public bool IsConnected { get; set; }
+    [Parameter] public DateTime FromDate { get; set; }
+    [Parameter] public DateTime ToDate { get; set; }
+    [Parameter] public int DataRevision { get; set; }
+    [Parameter] public EventCallback<string> OnCountrySelected { get; set; }
+
+    private string? _accessToken => Configuration["Mapbox:AccessToken"];
+    private List<CountryConnectionCount>? _countryCounts;
+    private int _requestedRevision = -1;
+    private int _countsVersion;
+    private int _appliedCountsVersion = -1;
+    private bool _loadingCounts;
+    private bool _initialized;
+    private bool _initializing;
+    private bool _updatingCounts;
+    private bool _wasVisible;
+    private bool _needsResize;
+    private bool _mapFailed;
+    private bool _darkStyle = true;
+    private bool _liveEnabled;
+    private bool _liveToggling;
+    private int _liveGeneration;
+    private int _cacheRevision = -1;
+    private int _activeLookups;
+    private long _lastLiveEventTimestamp;
+    private readonly Dictionary<string, (string? Code, DateTime Expires)> _liveCountryCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _pendingLookups = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _countryCodesByName = new(StringComparer.OrdinalIgnoreCase);
+    private string? _dataError;
+    private string? _mapError;
+    private string? _liveError;
+    private DotNetObjectReference<WorldViewTab>? _dotNetRef;
+
+    public bool LiveEnabled => _liveEnabled && Visible && _initialized;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_cacheRevision != DataRevision)
+        {
+            _cacheRevision = DataRevision;
+            _liveGeneration++;
+            _liveCountryCache.Clear();
+            _countryCodesByName.Clear();
+        }
+        if (Visible && !_wasVisible) _needsResize = true;
+        _wasVisible = Visible;
+
+        if (!Visible || string.IsNullOrWhiteSpace(_accessToken) || DataRevision == _requestedRevision) return;
+
+        var revision = DataRevision;
+        var fromDate = FromDate;
+        var toDate = ToDate;
+        _requestedRevision = revision;
+        _countryCounts = null;
+        _countsVersion++;
+        _loadingCounts = true;
+        _dataError = null;
+
+        try
+        {
+            var counts = await Task.Run(() => DashboardService.GetConnectionCountsByCountryAsync(fromDate, toDate));
+            if (revision != DataRevision) return;
+            _countryCounts = counts.Where(c => !string.IsNullOrWhiteSpace(c.CountryCode)).ToList();
+            foreach (var country in _countryCounts)
+            {
+                if (!string.IsNullOrWhiteSpace(country.CountryName))
+                    _countryCodesByName.TryAdd(country.CountryName.Trim(), country.CountryCode.Trim());
+            }
+            _countsVersion++;
+        }
+        catch (Exception ex)
+        {
+            if (revision == DataRevision)
+                _dataError = $"Failed to load country data: {ex.Message}";
+        }
+        finally
+        {
+            if (revision == DataRevision) _loadingCounts = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!Visible || string.IsNullOrWhiteSpace(_accessToken) || _mapFailed || _initializing || _updatingCounts) return;
+
+        try
+        {
+            if (!_initialized)
+            {
+                _initializing = true;
+                _dotNetRef ??= DotNetObjectReference.Create(this);
+                _initialized = await JS.InvokeAsync<bool>("mapboxWorldView.init", "world-map", _accessToken, _dotNetRef);
+                _needsResize = true;
+                await InvokeAsync(StateHasChanged);
+                return;
+            }
+
+            if (_needsResize)
+            {
+                _needsResize = false;
+                await JS.InvokeVoidAsync("mapboxWorldView.resize");
+            }
+
+            if (_appliedCountsVersion != _countsVersion)
+            {
+                _updatingCounts = true;
+                var version = _countsVersion;
+                await JS.InvokeVoidAsync("mapboxWorldView.setCountryData", _countryCounts ?? []);
+                _appliedCountsVersion = version;
+                if (_appliedCountsVersion != _countsVersion)
+                    await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (JSException ex)
+        {
+            _mapFailed = true;
+            _mapError = $"Mapbox map failed to load: {ex.Message}";
+            await InvokeAsync(StateHasChanged);
+        }
+        finally
+        {
+            _initializing = false;
+            _updatingCounts = false;
+        }
+    }
+
+    private async Task ToggleMapStyleAsync(bool dark)
+    {
+        if (_darkStyle == dark) return;
+
+        try
+        {
+            await JS.InvokeVoidAsync("mapboxWorldView.setStyle", dark);
+            _darkStyle = dark;
+        }
+        catch (JSException ex)
+        {
+            _mapError = $"Failed to change map style: {ex.Message}";
+        }
+    }
+
+    private async Task ToggleLiveAsync()
+    {
+        _liveToggling = true;
+        _liveGeneration++;
+        try
+        {
+            if (_liveEnabled)
+            {
+                _liveEnabled = false;
+                await JS.InvokeVoidAsync("mapboxWorldView.stopRealtime");
+            }
+            else
+            {
+                var serverCountry = Configuration["ServerLocation:CountryCode"] ?? "MT";
+                await JS.InvokeVoidAsync("mapboxWorldView.startRealtime", serverCountry);
+                _liveEnabled = true;
+                _liveError = null;
+            }
+        }
+        catch (JSException ex)
+        {
+            _liveEnabled = false;
+            _liveError = $"Live map failed: {ex.Message}";
+        }
+        finally
+        {
+            _liveToggling = false;
+        }
+    }
+
+    public async Task HandleLiveConnectionAsync(string message)
+    {
+        if (!LiveEnabled) return;
+
+        const string prefix = "Connection received from ";
+        if (!message.StartsWith(prefix, StringComparison.Ordinal)) return;
+        var timestamp = Stopwatch.GetTimestamp();
+        if (_lastLiveEventTimestamp != 0 && Stopwatch.GetElapsedTime(_lastLiveEventTimestamp, timestamp).TotalMilliseconds < 50) return;
+        _lastLiveEventTimestamp = timestamp;
+        var generation = _liveGeneration;
+        var start = prefix.Length;
+        string? countryCode = null;
+        if (start < message.Length && message[start] == '[')
+        {
+            var end = message.IndexOf(']', start + 1);
+            if (end < 0) return;
+            _countryCodesByName.TryGetValue(message[(start + 1)..end].Trim(), out countryCode);
+            start = end + 1;
+        }
+
+        try
+        {
+            if (string.IsNullOrWhiteSpace(countryCode))
+            {
+                while (start < message.Length && message[start] == ' ') start++;
+                var end = message.IndexOf(' ', start);
+                var endpoint = end < 0 ? message[start..] : message[start..end];
+                var portSeparator = endpoint.LastIndexOf(':');
+                if (portSeparator <= 0 || !IPAddress.TryParse(endpoint[..portSeparator], out var address)) return;
+                var ip = address.ToString();
+                var now = DateTime.UtcNow;
+                if (_liveCountryCache.TryGetValue(ip, out var cached) && cached.Expires > now)
+                {
+                    countryCode = cached.Code;
+                }
+                else
+                {
+                    if (_activeLookups >= 4 || !_pendingLookups.Add(ip)) return;
+                    _activeLookups++;
+                    _ = ResolveLiveCountryAsync(ip, generation);
+                    return;
+                }
+            }
+
+            if (generation == _liveGeneration && LiveEnabled && !string.IsNullOrWhiteSpace(countryCode))
+                await JS.InvokeVoidAsync("mapboxWorldView.addPulse", countryCode);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (Exception ex)
+        {
+            await HandleLiveFailureAsync(ex, generation);
+        }
+    }
+
+    private async Task ResolveLiveCountryAsync(string ip, int generation)
+    {
+        try
+        {
+            var countryCode = await Task.Run(() => DashboardService.GetCountryCodeForIPAsync(ip));
+            if (generation != _liveGeneration || !LiveEnabled) return;
+            if (_liveCountryCache.Count >= 1024) _liveCountryCache.Clear();
+            _liveCountryCache[ip] = (countryCode, DateTime.UtcNow.AddMinutes(string.IsNullOrWhiteSpace(countryCode) ? 1 : 10));
+            if (!string.IsNullOrWhiteSpace(countryCode))
+                await JS.InvokeVoidAsync("mapboxWorldView.addPulse", countryCode);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (Exception ex)
+        {
+            await HandleLiveFailureAsync(ex, generation);
+        }
+        finally
+        {
+            _pendingLookups.Remove(ip);
+            _activeLookups--;
+        }
+    }
+
+    private async Task HandleLiveFailureAsync(Exception error, int generation)
+    {
+        if (generation != _liveGeneration) return;
+        _liveEnabled = false;
+        _liveGeneration++;
+        _liveError = $"Live map failed: {error.Message}";
+        try
+        {
+            await JS.InvokeVoidAsync("mapboxWorldView.stopRealtime");
+        }
+        catch (JSException stopError)
+        {
+            _liveError += $" Failed to stop the animation: {stopError.Message}";
+        }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public Task OnCountryClicked(string countryCode) => OnCountrySelected.InvokeAsync(countryCode);
+
+    [JSInvokable]
+    public Task OnMapError(string message) => InvokeAsync(() =>
+    {
+        _mapError = message;
+        StateHasChanged();
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        _liveEnabled = false;
+        _liveGeneration++;
+        try
+        {
+            if (_initialized || _initializing)
+                await JS.InvokeVoidAsync("mapboxWorldView.dispose");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        finally
+        {
+            _dotNetRef?.Dispose();
+        }
+    }
 }

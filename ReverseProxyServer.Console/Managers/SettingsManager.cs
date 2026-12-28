@@ -20,7 +20,7 @@ internal class SettingsManager
                 }
         };
 
-        var jsonContent = File.ReadAllText("appsettings.json");
+        var jsonContent = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "appsettings.json"));
         IProxyConfig settings = JsonSerializer.Deserialize<ProxyConfig>(jsonContent, options) ?? new ProxyConfig();
 
         /* Sentinel Mode;

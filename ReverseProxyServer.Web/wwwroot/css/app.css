@@ -15,17 +15,43 @@ html, body {
     opacity: 0.7;
 }
 
-/* World map */
-#world-map {
-    border-radius: 0 0 12px 12px;
-    z-index: 1;
+main:has(.world-view-panel[data-visible="true"]) {
+    display: flex;
+    flex-direction: column;
 }
 
-/* Hide the default Google Maps dataset info window ("View on Google Maps") */
-#world-map .gm-style-iw-a,
-#world-map .gm-style-iw,
-#world-map .gm-style .gm-style-iw-tc {
-    display: none !important;
+.world-view-panel {
+    flex: 1 0 320px;
+}
+
+.world-view-panel > .card {
+    flex: 1;
+    min-width: 0;
+}
+
+.world-view-map-body {
+    display: flex;
+    flex-direction: column;
+}
+
+.world-map-container {
+    width: 100%;
+    min-height: 240px;
+    flex: 1;
+}
+
+.world-map-tooltip {
+    position: absolute;
+    display: none;
+    pointer-events: none;
+    z-index: 2;
+    background: #fff;
+    border: 1px solid #dee2e6;
+    border-radius: 0.375rem;
+    box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.15);
+    padding: 0.4rem 0.65rem;
+    font-size: 0.75rem;
+    max-width: 220px;
 }
 
 /* Sortable table headers */

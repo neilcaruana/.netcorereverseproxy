@@ -1,4 +1,4 @@
-@page "/"
+@page "/legacy"
 @using ReverseProxyServer.Web.Components.Dashboard
 @rendermode InteractiveServer
 
@@ -116,13 +116,13 @@
                  OnTogglePause="TogglePauseAutoScroll" />
 }
 
-<WorldViewTab Visible="@(_activeTab == "worldview")"
-              IsLoading="_isLoadingWorldView"
-              DarkStyle="_darkMapStyle"
-              RealtimeEnabled="_realtimeWorldView"
-              CountryCounts="_countryCounts"
-              OnToggleStyle="ToggleMapStyleAsync"
-              OnToggleRealtime="ToggleRealtimeWorldViewAsync" />
+<WorldViewTab @ref="_worldViewRef"
+              Visible="@(_activeTab == "worldview")"
+              IsConnected="_hubConnected"
+              FromDate="_worldViewFromDate"
+              ToDate="_worldViewToDate"
+              DataRevision="_worldViewDataRevision"
+              OnCountrySelected="FilterByCountryAsync" />
 
 @if (_activeTab == "search")
 {

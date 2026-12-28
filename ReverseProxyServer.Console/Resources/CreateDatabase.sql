@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS Connections (
     TargetPort INTEGER NOT NULL,
     RemoteAddress TEXT NOT NULL,
     RemotePort INTEGER NOT NULL,
+    IsLocal INTEGER NOT NULL DEFAULT 0 CHECK (IsLocal IN (0, 1)),
     FOREIGN KEY (InstanceId) REFERENCES Instances(InstanceId)
 );
 
@@ -117,7 +118,7 @@ BEGIN
     WHERE IPAddress = NEW.IPAddress;
 END;
 
-CREATE TRIGGER SetAbuseIPDB_CheckedIPSId_Update
+CREATE TRIGGER IF NOT EXISTS SetAbuseIPDB_CheckedIPSId_Update
 AFTER UPDATE ON AbuseIPDB_CheckedIPS
 FOR EACH ROW
 BEGIN
@@ -175,6 +176,10 @@ CREATE INDEX IF NOT EXISTS IX_Connections_ConnectionTime_Desc ON Connections (
 CREATE INDEX IF NOT EXISTS IX_Connections_Time_RemoteAddress ON Connections (
     ConnectionTime, RemoteAddress
 );
+
+CREATE INDEX IF NOT EXISTS IX_Connections_NonLocal_Time_RemoteAddress ON Connections (
+    ConnectionTime DESC, RemoteAddress
+) WHERE IsLocal = 0;
 
 CREATE INDEX IF NOT EXISTS IX_Connections_ProxyType ON Connections (
     ProxyType

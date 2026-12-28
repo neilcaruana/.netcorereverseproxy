@@ -155,11 +155,16 @@ public class ReverseProxy : IDisposable
 
                 //Internal counter of all the connections received
                 totalConnectionsReceived += 1; 
-                string sessionId = Guid.NewGuid().ToString()[..8];
+                string sessionId = RandomNumberGenerator.GetString("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", 8);
 
                 //Create connection info object to pass to event handlers and traffic processing method
+                var remoteEndPoint = incomingTcpConnection.Client.RemoteEndPoint;
+                var remoteAddress = NetworkHelper.GetEndpointIPAddress(remoteEndPoint);
                 ConnectionEventArgs connectionInfo = new(DateTime.Now, sessionId, endpoint.ProxyType, CommunicationDirection.Incoming, endpoint.ListeningAddress, port, endpoint.TargetHost, endpoint.TargetPort,
-                                                         NetworkHelper.GetEndpointIPAddress(incomingTcpConnection.Client.RemoteEndPoint).ToString(), NetworkHelper.GetEndpointPort(incomingTcpConnection.Client.RemoteEndPoint), string.Empty);
+                                                         remoteAddress.ToString(), NetworkHelper.GetEndpointPort(remoteEndPoint), string.Empty)
+                {
+                    IsLocal = !NetworkHelper.IsPublicIpAddress(remoteAddress)
+                };
 
                 //Fire and forget processing of actual traffic, this will not block the current thread from processing new connections
                 Task newConnection = ProxyTraffic(incomingTcpConnection, connectionInfo, endpoint, cancellationToken);
@@ -210,7 +215,7 @@ public class ReverseProxy : IDisposable
 
                 //Checks before continue processing (ex. blacklisted?)
                 BeforeNewConnection?.Invoke(this, connection);
-                await OnNotification($"Connection received from {(!string.IsNullOrEmpty(connection.CountryName) ? $"[{connection.CountryName}] " : "")}{connectionInfo}{(connection.IsBlacklisted ? " is blacklisted" : "")}", connection.SessionId, connection.IsBlacklisted ? LogLevel.Info : LogLevel.Info);
+                await OnNotification($"Connection received from {(!string.IsNullOrEmpty(connection.CountryName) ? $"[{connection.CountryName}] " : "")}{connectionInfo}{(connection.IsBlacklisted ? " is blacklisted" : "")}", connection, LogLevel.Info);
 
                 if (incomingTcpClient.Connected)
                 {
@@ -229,7 +234,7 @@ public class ReverseProxy : IDisposable
                         {
                             //Forwarded requests from blacklisted connections, are only captured (raw data) and then dropped
                             //No need to forward requests from blacklisted connections to protect internal services
-                            await OnNotification($"Connection data will not be forwarded as [{connection.RemoteAddress}] is blacklisted", connection.SessionId, LogLevel.Info);
+                            await OnNotification($"Connection data will not be forwarded as [{connection.RemoteAddress}] is blacklisted", connection, LogLevel.Info);
                             await CaptureRawDataAndDropRequest(incomingTcpClient, incomingDataStream, connection, connectionInfo);
                             return;
                         }
@@ -262,16 +267,16 @@ public class ReverseProxy : IDisposable
                             }
                             else
                             {
-                                await OnNotification($"Failed to establish target connection to {endPointSettings.TargetHost}:{endPointSettings.TargetPort}", connection.SessionId, LogLevel.Warning);
+                                await OnNotification($"Failed to establish target connection to {endPointSettings.TargetHost}:{endPointSettings.TargetPort}", connection, LogLevel.Warning);
                             }
                         }
                         catch (SocketException ex)
                         {
-                            await OnNotification($"Socket error connecting to target {endPointSettings.TargetHost}:{endPointSettings.TargetPort}: {ex.SocketErrorCode}", connection.SessionId, LogLevel.Warning);
+                            await OnNotification($"Socket error connecting to target {endPointSettings.TargetHost}:{endPointSettings.TargetPort}: {ex.SocketErrorCode}", connection, LogLevel.Warning);
                         }
                         catch (OperationCanceledException)
                         {
-                            await OnNotification($"Target connection timeout or cancellation to {endPointSettings.TargetHost}:{endPointSettings.TargetPort}", connection.SessionId, LogLevel.Warning);
+                            await OnNotification($"Target connection timeout or cancellation to {endPointSettings.TargetHost}:{endPointSettings.TargetPort}", connection, LogLevel.Warning);
                         }
                         finally
                         {
@@ -283,7 +288,7 @@ public class ReverseProxy : IDisposable
                             }
                             catch (Exception ex)
                             {
-                                await OnNotification($"Error disposing destination stream: {ex.Message}", connection.SessionId, LogLevel.Debug);
+                                await OnNotification($"Error disposing destination stream: {ex.Message}", connection, LogLevel.Debug);
                             }
 
                             try
@@ -293,14 +298,14 @@ public class ReverseProxy : IDisposable
                             }
                             catch (Exception ex)
                             {
-                                await OnNotification($"Error disposing target TCP client: {ex.Message}", connection.SessionId, LogLevel.Debug);
+                                await OnNotification($"Error disposing target TCP client: {ex.Message}", connection, LogLevel.Debug);
                             }
                         }
                     }
                 }
                 else
                 {
-                    await OnNotification("Incoming connection disconnected", connection.SessionId, LogLevel.Warning);
+                    await OnNotification("Incoming connection disconnected", connection, LogLevel.Warning);
                 }
             }
         }
@@ -308,15 +313,15 @@ public class ReverseProxy : IDisposable
                                     (socketEx.SocketErrorCode == SocketError.ConnectionReset ||
                                      socketEx.SocketErrorCode == SocketError.ConnectionAborted))
         {
-            await OnNotification($"Connection was forcibly closed by the remote host. {socketEx.SocketErrorCode}", connection.SessionId, LogLevel.Warning);
+            await OnNotification($"Connection was forcibly closed by the remote host. {socketEx.SocketErrorCode}", connection, LogLevel.Warning);
         }
         catch (OperationCanceledException)
         {
-            await OnNotification($"Operation cancelled: User requested to stop reverse proxy", connection.SessionId, LogLevel.Debug);
+            await OnNotification($"Operation cancelled: User requested to stop reverse proxy", connection, LogLevel.Debug);
         }
         catch (Exception ex)
         {
-            await OnError($"Error proxying traffic on port {connection.LocalPort}", connection.SessionId, ex);
+            await OnError($"Error proxying traffic on port {connection.LocalPort}", connection.SessionId, ex, connection.IsLocal);
         }
         finally
         {
@@ -328,7 +333,7 @@ public class ReverseProxy : IDisposable
             }
             catch (Exception ex)
             {
-                await OnNotification($"Error disposing incoming stream: {ex.Message}", connection.SessionId, LogLevel.Debug);
+                await OnNotification($"Error disposing incoming stream: {ex.Message}", connection, LogLevel.Debug);
             }
 
             // Double-check target client disposal
@@ -346,7 +351,7 @@ public class ReverseProxy : IDisposable
                 }
                 catch (Exception ex)
                 {
-                    await OnNotification($"Final cleanup error for target client: {ex.Message}", connection.SessionId, LogLevel.Debug);
+                    await OnNotification($"Final cleanup error for target client: {ex.Message}", connection, LogLevel.Debug);
                 }
             }
         }
@@ -374,15 +379,15 @@ public class ReverseProxy : IDisposable
                                     (socketEx.SocketErrorCode == SocketError.ConnectionReset ||
                                     socketEx.SocketErrorCode == SocketError.ConnectionAborted))
         {
-            await OnNotification($"Connection was forcibly closed by the remote host during relay of [{direction}] data. {socketEx.SocketErrorCode}", connection.SessionId, LogLevel.Warning);
+            await OnNotification($"Connection was forcibly closed by the remote host during relay of [{direction}] data. {socketEx.SocketErrorCode}", connection, LogLevel.Warning);
         }
         catch (OperationCanceledException)
         {
-            await OnNotification($"Operation canceled while relaying [{direction}] data. User requested to stop reverse proxy.", connection.SessionId, LogLevel.Debug);
+            await OnNotification($"Operation canceled while relaying [{direction}] data. User requested to stop reverse proxy.", connection, LogLevel.Debug);
         }
         catch (Exception ex)
         {
-            await OnError($"Relaying [{direction}] data error", connection.SessionId, ex);
+            await OnError($"Relaying [{direction}] data error", connection.SessionId, ex, connection.IsLocal);
         }
         finally
         {
@@ -394,7 +399,7 @@ public class ReverseProxy : IDisposable
             }
             catch (Exception ex)
             {
-                await OnNotification($"Error cleaning up pipe for [{direction}] relay: {ex.Message}", connection.SessionId, LogLevel.Debug);
+                await OnNotification($"Error cleaning up pipe for [{direction}] relay: {ex.Message}", connection, LogLevel.Debug);
             }
         }
     }
@@ -452,10 +457,10 @@ public class ReverseProxy : IDisposable
                     StringBuilder? rawPacket = null;
                     try
                     {
-                        rawPacket = await ConvertMemoryStreamToString(rawDataPacket, cancellationToken);
+                        rawPacket = await ConvertMemoryStreamToString(rawDataPacket, cancellationToken, connection.IsLocal);
                         string connectionInfo = ProxyHelper.GetConnectionInfo(connection, direction);
-                        await OnNotification($"{direction} request size [{rawDataPacket.Length} bytes] from {connectionInfo}{Environment.NewLine}{rawPacket.ToString().Trim()}", connection.SessionId, LogLevel.Request);
-                        await OnNewConnectionData(new ConnectionDataEventArgs(connection.SessionId, direction.ToString(), rawPacket, rawDataPacket.Length));
+                        await OnNotification($"{direction} request size [{rawDataPacket.Length} bytes] from {connectionInfo}{Environment.NewLine}{rawPacket.ToString().Trim()}", connection, LogLevel.Request);
+                        await OnNewConnectionData(new ConnectionDataEventArgs(connection.SessionId, direction.ToString(), rawPacket, rawDataPacket.Length) { IsLocal = connection.IsLocal });
                     }
                     finally
                     {
@@ -483,14 +488,14 @@ public class ReverseProxy : IDisposable
             }
             catch (Exception ex)
             {
-                await OnNotification($"Error disposing rawDataPacket in DrainPipeAsync: {ex.Message}", connection.SessionId, LogLevel.Debug);
+                await OnNotification($"Error disposing rawDataPacket in DrainPipeAsync: {ex.Message}", connection, LogLevel.Debug);
             }
 
             await reader.CompleteAsync();
         }
     }
 
-    private async Task<StringBuilder> ConvertMemoryStreamToString(MemoryStream memoryStream, CancellationToken cancellationToken)
+    private async Task<StringBuilder> ConvertMemoryStreamToString(MemoryStream memoryStream, CancellationToken cancellationToken, bool isLocal)
     {
         StringBuilder rawData = new(settings.BufferSize);
         StreamReader? reader = null;
@@ -518,7 +523,7 @@ public class ReverseProxy : IDisposable
             }
             catch (Exception ex)
             {
-                await OnNotification($"Error disposing StreamReader: {ex.Message}", "", LogLevel.Debug);
+                await OnNotification($"Error disposing StreamReader: {ex.Message}", "", LogLevel.Debug, isLocal);
             }
         }
     }
@@ -609,19 +614,19 @@ public class ReverseProxy : IDisposable
             }
             catch (Exception ex)
             {
-                await OnNotification($"Error closing incoming TCP client: {ex.Message}", connection.SessionId, LogLevel.Debug);
+                await OnNotification($"Error closing incoming TCP client: {ex.Message}", connection, LogLevel.Debug);
             }
 
             //If actual data was received proceed with logging, sometimes no data is sent by 3rd party
             if (tempMemory.Length > 0)
             {
-                rawPacket = await ConvertMemoryStreamToString(tempMemory, cancellationToken);
-                await OnNotification($"Connection dropped from {connectionInfo} logging raw data", connection.SessionId, LogLevel.Info);
-                await OnNotification($"Received data [{tempMemory.Length} bytes]{Environment.NewLine}{rawPacket.ToString().Trim()}", connection.SessionId, LogLevel.Request);
-                await OnNewConnectionData(new ConnectionDataEventArgs(connection.SessionId, "Incoming", rawPacket, tempMemory.Length)); 
+                rawPacket = await ConvertMemoryStreamToString(tempMemory, cancellationToken, connection.IsLocal);
+                await OnNotification($"Connection dropped from {connectionInfo} logging raw data", connection, LogLevel.Info);
+                await OnNotification($"Received data [{tempMemory.Length} bytes]{Environment.NewLine}{rawPacket.ToString().Trim()}", connection, LogLevel.Request);
+                await OnNewConnectionData(new ConnectionDataEventArgs(connection.SessionId, "Incoming", rawPacket, tempMemory.Length) { IsLocal = connection.IsLocal });
             }
             else
-                await OnNotification($"Connection dropped. No data received from {connectionInfo}", connection.SessionId, LogLevel.Warning);
+                await OnNotification($"Connection dropped. No data received from {connectionInfo}", connection, LogLevel.Warning);
         }
         finally
         {
@@ -632,7 +637,7 @@ public class ReverseProxy : IDisposable
             }
             catch (Exception ex)
             {
-                await OnNotification($"Error clearing rawPacket: {ex.Message}", connection.SessionId, LogLevel.Debug);
+                await OnNotification($"Error clearing rawPacket: {ex.Message}", connection, LogLevel.Debug);
             }
 
             try
@@ -642,7 +647,7 @@ public class ReverseProxy : IDisposable
             }
             catch (Exception ex)
             {
-                await OnNotification($"Error disposing tempMemory: {ex.Message}", connection.SessionId, LogLevel.Debug);
+                await OnNotification($"Error disposing tempMemory: {ex.Message}", connection, LogLevel.Debug);
             }
         }
     }
@@ -701,7 +706,10 @@ public class ReverseProxy : IDisposable
         //Get all handlers of NewConnection event and call them async
         await ProxyHelper.RaiseEventAsync(NewConnectionData, this, connectionData);
     }
-    private async Task OnNotification(string notificationMessage, string sessionId, LogLevel logLevel)
+    private Task OnNotification(string message, IReverseProxyConnection connection, LogLevel level) =>
+        OnNotification(message, connection.SessionId, level, connection.IsLocal);
+
+    private async Task OnNotification(string notificationMessage, string sessionId, LogLevel logLevel, bool? isLocal = null)
     {
         switch (logLevel)
         {
@@ -721,13 +729,13 @@ public class ReverseProxy : IDisposable
                 throw new Exception($"Not supported {logLevel}");
         }
 
-        await ProxyHelper.RaiseEventAsync(Notification, this, new NotificationEventArgs(notificationMessage, sessionId, logLevel));
+        await ProxyHelper.RaiseEventAsync(Notification, this, new NotificationEventArgs(notificationMessage, sessionId, logLevel) { IsLocal = isLocal });
     }
-    private async Task OnError(string errorMessage, string correlationId = "", Exception? exception = null)
+    private async Task OnError(string errorMessage, string correlationId = "", Exception? exception = null, bool? isLocal = null)
     {
         await (externalLogger?.LogErrorAsync(errorMessage, exception, correlationId) ?? Task.CompletedTask);
 
-        await ProxyHelper.RaiseEventAsync(Error, this, new NotificationErrorEventArgs(errorMessage, correlationId, exception));
+        await ProxyHelper.RaiseEventAsync(Error, this, new NotificationErrorEventArgs(errorMessage, correlationId, exception) { IsLocal = isLocal });
     }
 
     public void Dispose()

@@ -19,5 +19,6 @@ namespace ReverseProxyServer.Data.DTO
         public long TargetPort { get; set; }
         public string RemoteAddress { get; set; } = string.Empty;
         public long RemotePort { get; set; }
+        public bool IsLocal { get; set; }
     }
 }

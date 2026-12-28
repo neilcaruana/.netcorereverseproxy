@@ -18,6 +18,7 @@ public interface IDashboardDataService
 
     // IP details (on-demand)
     Task<IPDetails> GetIPDetailsAsync(string ipAddress);
+    Task<string?> GetCountryCodeForIPAsync(string ipAddress);
 
     // World view - connection counts by country
     Task<List<CountryConnectionCount>> GetConnectionCountsByCountryAsync(DateTime fromDate, DateTime toDate);
@@ -72,6 +73,7 @@ public class ConnectionFilter
     public string? CountryCode { get; set; }
     public string? SortColumn { get; set; }
     public bool SortDescending { get; set; } = true;
+    public bool HideLocalTraffic { get; set; }
 
     public bool HasAnyFilter => !string.IsNullOrWhiteSpace(ProxyType) ||
                                 !string.IsNullOrWhiteSpace(RemoteAddress) ||

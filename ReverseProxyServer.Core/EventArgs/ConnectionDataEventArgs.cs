@@ -8,5 +8,6 @@ namespace ReverseProxyServer.Core
         public string CommunicationDirection { get; init; } = communicationDirection;
         public StringBuilder RawData { get; init; } = rawData;
         public long DataSize { get; init; } = dataSize;
+        public bool IsLocal { get; init; }
     }
 }

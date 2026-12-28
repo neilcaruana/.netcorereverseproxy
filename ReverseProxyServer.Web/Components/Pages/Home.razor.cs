@@ -1,7 +1,6 @@
 using System.Globalization;
 using Kavalan.Logging;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
 using Microsoft.JSInterop;
@@ -17,7 +16,7 @@ public partial class Home : IAsyncDisposable
     [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private IOptionsMonitor<DatabaseSettings> DatabaseSettings { get; set; } = default!;
-    [Inject] private IConfiguration Configuration { get; set; } = default!;
+    [Inject] private ProxyEventRelay EventRelay { get; set; } = default!;
 
     // Tab state
     private string _activeTab = "statistics";
@@ -25,6 +24,10 @@ public partial class Home : IAsyncDisposable
     // Date range
     private DateTime _fromDate = DateTime.Today;
     private DateTime _toDate = DateTime.Today.AddDays(1).AddSeconds(-1);
+    private DateTime _worldViewFromDate = DateTime.Today;
+    private DateTime _worldViewToDate = DateTime.Today.AddDays(1).AddSeconds(-1);
+    private int _worldViewDataRevision;
+    private WorldViewTab? _worldViewRef;
 
     // Loading
     private bool _isLoading = true;
@@ -49,21 +52,10 @@ public partial class Home : IAsyncDisposable
     private List<CountryInfo> _distinctCountries = [];
 
     // Realtime
-    private HubConnection? _hubConnection;
     private bool _hubConnected;
     private readonly List<LogEvent> _liveEvents = new();
     private bool _autoScroll = true;
     private const int MaxLiveEvents = 500;
-
-    // World view
-    private List<CountryConnectionCount>? _countryCounts;
-    private bool _isLoadingWorldView;
-    private bool _mapInitialized;
-    private bool _darkMapStyle = true;
-    private bool _realtimeWorldView;
-    private const string MapElementId = "world-map";
-    private const string MapId = "eb64f89d349abcdbea900459";
-    private const string DatasetId = "3695db17-21fc-48d4-94ea-bdc7218fe18b";
 
     // Search
     private PagedResult<SearchResult>? _searchResults;
@@ -108,7 +100,8 @@ public partial class Home : IAsyncDisposable
                 """);
             await JS.InvokeVoidAsync("__setDbSwitcherRef", _dotNetRef);
             ReadStateFromUrl();
-            _ = StartHubConnectionAsync();
+            EventRelay.EventReceived += ReceiveLogEventAsync;
+            _hubConnected = true;
             await LoadAllDataAsync(preserveState: true);
 
             if (_activeTab == "search" && !string.IsNullOrWhiteSpace(_searchTerm))
@@ -123,35 +116,23 @@ public partial class Home : IAsyncDisposable
         InvokeAsync(StateHasChanged);
     }
 
-    [JSInvokable]
-    public async Task OnCountryClickedFromMap(string countryCode)
-    {
-        await LogToConsoleAsync($"🗺️ OnCountryClickedFromMap CALLED with: '{countryCode}'");
-        await LogToConsoleAsync($"🗺️ Current _activeTab BEFORE: '{_activeTab}'");
-
-        _filter = new ConnectionFilter { CountryCode = countryCode };
-        _currentPage = 1;
-        _activeTab = "statistics";
-        _connectionLogRef?.ClearExpandedSessions();
-
-        await LogToConsoleAsync($"🗺️ _activeTab set to: '{_activeTab}', filter.CountryCode: '{_filter.CountryCode}'");
-
-        await InvokeAsync(StateHasChanged);
-
-        await LogToConsoleAsync("🗺️ StateHasChanged invoked, now loading connections...");
-
-        await LoadConnectionsPageAsync();
-
-        await LogToConsoleAsync($"🗺️ LoadConnectionsPageAsync complete. Page: {_currentPage}, Results: {_pagedConnections?.Items.Count ?? -1}");
-        await UpdateUrlAsync();
-    }
-
     private async Task FilterByIPAsync(string ipAddress)
     {
         _filter = new ConnectionFilter { RemoteAddress = ipAddress };
         _currentPage = 1;
         _connectionLogRef?.ClearExpandedSessions();
         StateHasChanged();
+        await LoadConnectionsPageAsync();
+        await UpdateUrlAsync();
+    }
+
+    private async Task FilterByCountryAsync(string countryCode)
+    {
+        _filter = new ConnectionFilter { CountryCode = countryCode };
+        _currentPage = 1;
+        _activeTab = "statistics";
+        _connectionLogRef?.ClearExpandedSessions();
+        await InvokeAsync(StateHasChanged);
         await LoadConnectionsPageAsync();
         await UpdateUrlAsync();
     }
@@ -186,6 +167,9 @@ public partial class Home : IAsyncDisposable
 
     private async Task LoadAllDataAsync(bool preserveState = false)
     {
+        _worldViewFromDate = _fromDate;
+        _worldViewToDate = _toDate;
+        _worldViewDataRevision++;
         _error = null;
         _connectionStats = null;
         _uniqueIPs = null;
@@ -193,8 +177,6 @@ public partial class Home : IAsyncDisposable
         _blacklistedIPs = null;
         _topConnection = null;
         _bandwidthStats = null;
-        _countryCounts = null;
-        _mapInitialized = false;
         _isLoading = true;
         _isLoadingConnections = true;
 
@@ -259,9 +241,6 @@ public partial class Home : IAsyncDisposable
 
         _isLoading = false;
         await InvokeAsync(StateHasChanged);
-
-        if (_activeTab == "worldview")
-            await ActivateWorldViewAsync();
     }
 
     private async Task RunAsync(Func<Task> action)
@@ -444,42 +423,19 @@ public partial class Home : IAsyncDisposable
         await UpdateUrlAsync();
     }
 
-    // --- SignalR ---
+    // --- Live events ---
 
-    private async Task StartHubConnectionAsync()
+    private Task ReceiveLogEventAsync(LogEvent logEvent) => InvokeAsync(async () =>
     {
-        try
-        {
-            _hubConnection = new HubConnectionBuilder()
-                .WithUrl(Navigation.ToAbsoluteUri("/hubs/proxy-events"))
-                .WithAutomaticReconnect()
-                .Build();
+        _liveEvents.Insert(0, logEvent);
+        if (_liveEvents.Count > MaxLiveEvents)
+            _liveEvents.RemoveAt(_liveEvents.Count - 1);
 
-            _hubConnection.On<LogEvent>("ReceiveLogEvent", async (logEvent) =>
-            {
-                _liveEvents.Insert(0, logEvent);
-                if (_liveEvents.Count > MaxLiveEvents)
-                    _liveEvents.RemoveAt(_liveEvents.Count - 1);
-
-                if (_autoScroll)
-                    await InvokeAsync(StateHasChanged);
-
-                if (_realtimeWorldView)
-                    await TryPulseForConnectionAsync(logEvent.Message);
-            });
-
-            _hubConnection.Reconnected += _ => { _hubConnected = true; return InvokeAsync(StateHasChanged); };
-            _hubConnection.Closed += _ => { _hubConnected = false; return InvokeAsync(StateHasChanged); };
-
-            await _hubConnection.StartAsync();
-            _hubConnected = true;
-            await InvokeAsync(StateHasChanged);
-        }
-        catch
-        {
-            _hubConnected = false;
-        }
-    }
+        if (_autoScroll) StateHasChanged();
+        if (_activeTab == "worldview" && _worldViewRef is { LiveEnabled: true } worldView &&
+            logEvent.Message.StartsWith("Connection received from ", StringComparison.Ordinal))
+            await worldView.HandleLiveConnectionAsync(logEvent.Message);
+    });
 
     private void ClearLiveEvents() => _liveEvents.Clear();
 
@@ -487,143 +443,6 @@ public partial class Home : IAsyncDisposable
     {
         _autoScroll = !_autoScroll;
         if (_autoScroll) StateHasChanged();
-    }
-
-    // --- World View ---
-
-    private async Task ActivateWorldViewAsync()
-    {
-        _activeTab = "worldview";
-
-        if (_mapInitialized)
-        {
-            _isLoadingWorldView = true;
-            StateHasChanged();
-            await Task.Yield();
-
-            try { await JS.InvokeVoidAsync("worldMap.resize"); } catch { }
-
-            _isLoadingWorldView = false;
-            StateHasChanged();
-            await UpdateUrlAsync();
-            return;
-        }
-
-        _isLoadingWorldView = true;
-        StateHasChanged();
-        await Task.Yield();
-
-        try
-        {
-            _countryCounts ??= await Task.Run(() => DashboardService.GetConnectionCountsByCountryAsync(_fromDate, _toDate));
-            _mapInitialized = await InitMapAsync();
-
-            if (_mapInitialized && _mapZoom.HasValue && _mapLat.HasValue && _mapLng.HasValue)
-            {
-                await JS.InvokeVoidAsync("worldMap.setState", _mapZoom.Value, _mapLat.Value, _mapLng.Value);
-                _mapZoom = null;
-                _mapLat = null;
-                _mapLng = null;
-            }
-        }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
-        }
-        finally
-        {
-            _isLoadingWorldView = false;
-            StateHasChanged();
-        }
-
-        await UpdateUrlAsync();
-    }
-
-    private async Task<bool> InitMapAsync()
-    {
-        var countryData = _countryCounts?
-            .Where(c => !string.IsNullOrWhiteSpace(c.CountryCode))
-            .ToDictionary(c => c.CountryCode.ToUpperInvariant(), c => c.ConnectionCount)
-            ?? [];
-
-        var colorScheme = _darkMapStyle ? "DARK" : "LIGHT";
-
-        for (var attempt = 0; attempt < 10; attempt++)
-        {
-            var success = await JS.InvokeAsync<bool>("worldMap.init", MapElementId, MapId, DatasetId, colorScheme, countryData, _dotNetRef);
-            if (success) return true;
-            await Task.Delay(300);
-        }
-
-        return false;
-    }
-
-    private async Task ToggleMapStyleAsync(bool dark)
-    {
-        if (_darkMapStyle == dark) return;
-        _darkMapStyle = dark;
-        _isLoadingWorldView = true;
-        StateHasChanged();
-        await Task.Yield();
-
-        try
-        {
-            await InitMapAsync();
-        }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
-        }
-        finally
-        {
-            _isLoadingWorldView = false;
-            StateHasChanged();
-        }
-    }
-
-    private async Task ToggleRealtimeWorldViewAsync(bool enabled)
-    {
-        _realtimeWorldView = enabled;
-
-        try
-        {
-            if (enabled)
-            {
-                var serverCountry = Configuration["ServerLocation:CountryCode"] ?? "MT";
-                await JS.InvokeVoidAsync("worldMap.startRealtime", serverCountry);
-            }
-            else
-            {
-                await JS.InvokeVoidAsync("worldMap.stopRealtime");
-            }
-        }
-        catch { }
-    }
-
-    private async Task TryPulseForConnectionAsync(string message)
-    {
-        try
-        {
-            // Log format: "Connection received from [CountryName] IP:Port..."
-            const string prefix = "Connection received from [";
-            var idx = message.IndexOf(prefix, StringComparison.Ordinal);
-            if (idx < 0) return;
-
-            var start = idx + prefix.Length;
-            var end = message.IndexOf(']', start);
-            if (end <= start) return;
-
-            var countryName = message[start..end];
-            if (string.IsNullOrWhiteSpace(countryName) || _countryCounts == null) return;
-
-            var match = _countryCounts.FirstOrDefault(c =>
-                c.CountryName.Equals(countryName, StringComparison.OrdinalIgnoreCase));
-            if (match == null || string.IsNullOrWhiteSpace(match.CountryCode)) return;
-
-            await InvokeAsync(async () =>
-                await JS.InvokeVoidAsync("worldMap.addPulse", match.CountryCode));
-        }
-        catch { }
     }
 
     // --- Helpers ---
@@ -644,17 +463,6 @@ public partial class Home : IAsyncDisposable
             };
         }
         catch { return "—"; }
-    }
-
-    private async Task LogToConsoleAsync(string message, bool isError = false)
-    {
-        try
-        {
-            var jsMethod = isError ? "console.error" : "console.log";
-            var timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
-            await JS.InvokeVoidAsync("eval", $"{jsMethod}('[{timestamp}] {message.Replace("'", "\\'")}')");
-        }
-        catch { }
     }
 
     // --- URL State ---
@@ -688,10 +496,6 @@ public partial class Home : IAsyncDisposable
         if (query.TryGetValue("q", out var q)) _searchTerm = q.ToString();
         if (query.TryGetValue("sPage", out var sPage) && int.TryParse(sPage, out var sp)) _searchPage = sp;
         if (query.TryGetValue("sSort", out var sSort) && Enum.TryParse<SearchSortOrder>(sSort, out var so)) _searchSortOrder = so;
-
-        if (query.TryGetValue("zoom", out var zoom)) _mapZoom = double.TryParse(zoom, CultureInfo.InvariantCulture, out var z) ? z : null;
-        if (query.TryGetValue("lat", out var lat)) _mapLat = double.TryParse(lat, CultureInfo.InvariantCulture, out var la) ? la : null;
-        if (query.TryGetValue("lng", out var lng)) _mapLng = double.TryParse(lng, CultureInfo.InvariantCulture, out var lo) ? lo : null;
     }
 
     private async Task UpdateUrlAsync()
@@ -726,62 +530,21 @@ public partial class Home : IAsyncDisposable
             if (_searchSortOrder != SearchSortOrder.Relevance) parameters["sSort"] = _searchSortOrder.ToString();
         }
 
-        if (_activeTab == "worldview")
-        {
-            try
-            {
-                var state = await JS.InvokeAsync<MapState?>("worldMap.getState");
-                if (state != null)
-                {
-                    parameters["zoom"] = state.Zoom.ToString("F1", CultureInfo.InvariantCulture);
-                    parameters["lat"] = state.Lat.ToString("F4", CultureInfo.InvariantCulture);
-                    parameters["lng"] = state.Lng.ToString("F4", CultureInfo.InvariantCulture);
-                }
-            }
-            catch { }
-        }
-
-        var url = QueryHelpers.AddQueryString("/", parameters);
-        await JS.InvokeVoidAsync("eval", $"history.replaceState(null, '', '{url}')");
+        var url = QueryHelpers.AddQueryString("/legacy", parameters);
+        await JS.InvokeVoidAsync("mapboxWorldView.replaceDashboardUrl", url, _activeTab == "worldview");
     }
-
-    // Map state fields for URL restore
-    private double? _mapZoom;
-    private double? _mapLat;
-    private double? _mapLng;
-
-    private record MapState(double Zoom, double Lat, double Lng);
 
     private async Task SetTabAsync(string tab)
     {
         if (_activeTab == tab) return;
 
-        if (_activeTab == "worldview")
-        {
-            try
-            {
-                var state = await JS.InvokeAsync<MapState?>("worldMap.getState");
-                if (state != null)
-                {
-                    _mapZoom = state.Zoom;
-                    _mapLat = state.Lat;
-                    _mapLng = state.Lng;
-                }
-            }
-            catch { }
-        }
-
         _activeTab = tab;
-
-        if (tab == "worldview")
-            await ActivateWorldViewAsync();
-
         await UpdateUrlAsync();
     }
 
     public async ValueTask DisposeAsync()
     {
-        try { await JS.InvokeVoidAsync("worldMap.dispose"); } catch { }
+        EventRelay.EventReceived -= ReceiveLogEventAsync;
         try
         {
             await JS.InvokeVoidAsync("eval", """
@@ -795,8 +558,5 @@ public partial class Home : IAsyncDisposable
         catch { }
 
         _dotNetRef?.Dispose();
-
-        if (_hubConnection is not null)
-            await _hubConnection.DisposeAsync();
     }
 }

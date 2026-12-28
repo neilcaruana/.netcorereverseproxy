@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\Kavalan\Kavalan.Data.Sqlite.Repositories\Kavalan.Data.Sqlite.Repositories.csproj" />
     <ProjectReference Include="..\..\Kavalan\Kavalan.Logging\Kavalan.Logging.csproj" />
     <ProjectReference Include="..\ReverseProxyServer.Data\ReverseProxyServer.Data.csproj" />
@@ -15,6 +19,21 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Resources\service-names-port-numbers.csv" />
+    <Content Remove="ClientApp\**\*;wwwroot\preview\**\*" />
   </ItemGroup>
+
+  <Target Name="BuildDashboardPreview" BeforeTargets="ComputeFilesToPublish">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)\ClientApp" Command="npm run build" />
+  </Target>
+
+  <Target Name="IncludeDashboardPreview" AfterTargets="ComputeFilesToPublish" BeforeTargets="_HandleFileConflictsForPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="$(MSBuildProjectDirectory)\wwwroot\preview\**\*;wwwroot\preview\**\*" />
+      <_DashboardPreview Include="$(MSBuildProjectDirectory)\wwwroot\preview\**\*" />
+      <ResolvedFileToPublish Include="@(_DashboardPreview)"
+                             RelativePath="wwwroot\preview\%(_DashboardPreview.RecursiveDir)%(_DashboardPreview.Filename)%(_DashboardPreview.Extension)"
+                             CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
 </Project>

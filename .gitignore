@@ -9,6 +9,8 @@
 # Build results
 [Dd]ebug/
 [Rr]elease/
+node_modules/
+ReverseProxyServer.Web/wwwroot/preview/
 x64/
 [Bb]in/
 [Oo]bj/

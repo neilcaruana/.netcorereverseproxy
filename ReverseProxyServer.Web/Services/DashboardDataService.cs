@@ -78,6 +78,8 @@ public class DashboardDataService : IDashboardDataService
         using var connection = await dataLayer.GetOpenConnection();
 
         var whereClause = GetDateFilter(fromDate, toDate);
+        if (filter?.HideLocalTraffic == true)
+            whereClause += " AND c.IsLocal = 0";
         var parameters = new Dictionary<string, object>();
         var filterJoin = string.Empty;
         int offset = (page - 1) * pageSize;
@@ -104,7 +106,7 @@ public class DashboardDataService : IDashboardDataService
         string sql = $"""
             SELECT c.Id, c.SessionId, c.InstanceId, c.ConnectionTime, c.ProxyType, 
                    c.LocalAddress, c.LocalPort, c.TargetHost, c.TargetPort, 
-                   c.RemoteAddress, c.RemotePort,
+                   c.RemoteAddress, c.RemotePort, c.IsLocal,
                    EXISTS(SELECT 1 FROM ConnectionsData cd WHERE cd.SessionId = c.SessionId) AS HasData,
                    COALESCE(ip.IsBlacklisted, 0) AS IsBlacklisted,
                    abuse.CountryCode
@@ -156,7 +158,8 @@ public class DashboardDataService : IDashboardDataService
                 TargetHost = reader.GetString(reader.GetOrdinal("TargetHost")),
                 TargetPort = reader.GetInt64(reader.GetOrdinal("TargetPort")),
                 RemoteAddress = reader.GetString(reader.GetOrdinal("RemoteAddress")),
-                RemotePort = reader.GetInt64(reader.GetOrdinal("RemotePort"))
+                RemotePort = reader.GetInt64(reader.GetOrdinal("RemotePort")),
+                IsLocal = reader.GetBoolean(reader.GetOrdinal("IsLocal"))
             };
 
             connections.Add(conn);
@@ -246,17 +249,30 @@ public class DashboardDataService : IDashboardDataService
         return new IPDetails { IPAddress = ipAddress };
     }
 
-    public async Task<List<CountryConnectionCount>> GetConnectionCountsByCountryAsync(DateTime fromDate, DateTime toDate)
+    public async Task<string?> GetCountryCodeForIPAsync(string ipAddress)
+    {
+        var dataLayer = new SqlLiteDataLayer(DatabasePath);
+        using var connection = await dataLayer.GetOpenConnection();
+        using var cmd = new SqliteCommand("SELECT CountryCode FROM AbuseIPDB_CheckedIPS WHERE IPAddress = @IPAddress", connection);
+        cmd.Parameters.AddWithValue("@IPAddress", ipAddress);
+        return await cmd.ExecuteScalarAsync() as string;
+    }
+
+    public Task<List<CountryConnectionCount>> GetConnectionCountsByCountryAsync(DateTime fromDate, DateTime toDate) =>
+        GetConnectionCountsByCountryAsync(fromDate, toDate, false);
+
+    public async Task<List<CountryConnectionCount>> GetConnectionCountsByCountryAsync(DateTime fromDate, DateTime toDate, bool hideLocalTraffic)
     {
         var dataLayer = new SqlLiteDataLayer(DatabasePath);
         using var connection = await dataLayer.GetOpenConnection();
 
-        string sql = """
+        var localFilter = hideLocalTraffic ? " AND IsLocal = 0" : string.Empty;
+        string sql = $"""
             SELECT abuse.CountryCode, abuse.CountryName, SUM(ip_counts.Hits) AS ConnectionCount
             FROM (
                 SELECT RemoteAddress, COUNT(*) AS Hits
                 FROM Connections
-                WHERE ConnectionTime >= @FromDate AND ConnectionTime <= @ToDate
+                WHERE ConnectionTime >= @FromDate AND ConnectionTime <= @ToDate{localFilter}
                 GROUP BY RemoteAddress
             ) AS ip_counts
             INNER JOIN AbuseIPDB_CheckedIPS abuse ON ip_counts.RemoteAddress = abuse.IPAddress
@@ -283,16 +299,20 @@ public class DashboardDataService : IDashboardDataService
         return results;
     }
 
-    public async Task<List<CountryInfo>> GetDistinctCountriesAsync(DateTime fromDate, DateTime toDate)
+    public Task<List<CountryInfo>> GetDistinctCountriesAsync(DateTime fromDate, DateTime toDate) =>
+        GetDistinctCountriesAsync(fromDate, toDate, false);
+
+    public async Task<List<CountryInfo>> GetDistinctCountriesAsync(DateTime fromDate, DateTime toDate, bool hideLocalTraffic)
     {
         var dataLayer = new SqlLiteDataLayer(DatabasePath);
         using var connection = await dataLayer.GetOpenConnection();
 
-        string sql = """
+        var localFilter = hideLocalTraffic ? " AND c.IsLocal = 0" : string.Empty;
+        string sql = $"""
             SELECT DISTINCT abuse.CountryCode, abuse.CountryName
             FROM Connections c
             INNER JOIN AbuseIPDB_CheckedIPS abuse ON c.RemoteAddress = abuse.IPAddress
-            WHERE c.ConnectionTime >= @FromDate AND c.ConnectionTime <= @ToDate
+            WHERE c.ConnectionTime >= @FromDate AND c.ConnectionTime <= @ToDate{localFilter}
               AND abuse.CountryCode IS NOT NULL AND abuse.CountryCode != ''
             ORDER BY abuse.CountryName, abuse.CountryCode
             """;

@@ -17,6 +17,7 @@ namespace ReverseProxyServer.Core
         public int TargetPort { get; init; } = targetPort;
         public string RemoteAddress { get; init; } = remoteAddress;
         public int RemotePort { get; init; } = remotePort;
+        public bool IsLocal { get; init; }
         public bool IsBlacklisted { get; set; } = isBlackListed;
         public string CountryName { get; set; } = countryName;
     }

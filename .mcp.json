@@ -1,0 +1,10 @@
+{
+  "servers": {
+    "mapbox-devkit-mcp": {
+      "url": "https://mcp-devkit.mapbox.com/mcp"
+    },
+    "mapbox-docs-mcp": {
+      "url": "https://mcp-docs.mapbox.com/mcp"
+    }
+  }
+}

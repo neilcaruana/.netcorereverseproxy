@@ -14,6 +14,7 @@ namespace ReverseProxyServer.Core.Interfaces
         public int TargetPort { get; init; }
         string RemoteAddress { get; init; }
         int RemotePort { get; init; }
+        bool IsLocal { get; }
         bool IsBlacklisted { get; set; }
         string CountryName { get; set; }
     }

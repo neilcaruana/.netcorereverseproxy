@@ -60,8 +60,10 @@
     <ProjectReference Include="..\ReverseProxyServer.Extensions.AbuseIPDB\ReverseProxyServer.Extensions.AbuseIPDB.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Update="appsettings.json">
+    <None Update="Config\$(Configuration)\appsettings.json">
+      <TargetPath>appsettings.json</TargetPath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>
     <None Update="appsettings.fullsentinel">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

@@ -6,7 +6,6 @@ using ReverseProxyServer.Data.DTO;
 using ReverseProxyServer.Extensions.AbuseIPDB;
 using ReverseProxyServer.Extensions.AbuseIPDB.Data;
 using System.Diagnostics;
-using System.Net;
 
 namespace ReverseProxyServer;
 
@@ -115,7 +114,7 @@ internal class ConsoleDatabaseManager : IConsoleManager
              *  Last API call was >24 hours ago (This will ensure that we don't spam the API and only query once a day per IP)
              */
             double? intervalFromLastCheck = (DateTime.Now - abuseIPDBRecord?.LastCheckedAt)?.TotalHours;
-            if (NetworkHelper.IsPublicIpAddress(IPAddress.Parse(connection.RemoteAddress)) && 
+            if (!connection.IsLocal &&
                 (abuseIPDBRecord is null || dbIPRecord?.Hits == 1 || intervalFromLastCheck >= 24))
             {
                 using AbuseIPDBClient abuseIPDBClient = new(abuseIPDB_Key);

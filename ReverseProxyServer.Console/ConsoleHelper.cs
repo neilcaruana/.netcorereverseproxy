@@ -270,72 +270,68 @@ namespace ReverseProxyServer
             Console.CursorLeft = 0;
             return data;
         }
-        internal void MoveCursorToPositionWithWait(int numberOfLines, string waitMessage)
+        internal async Task MoveCursorToPositionWithWaitAsync(int numberOfLines, string waitMessage)
         {
-            int newPosition = Console.CursorTop - numberOfLines;
             int cursorBeforeMove = Console.CursorTop;
+            int newPosition = Math.Max(0, cursorBeforeMove - numberOfLines);
 
-            //Move cursor to new position and clear line (No way to read existing text)
             Console.SetCursorPosition(0, newPosition);
-            Console.Write(new string(' ', 100));
+            Console.Write(new string(' ', Math.Min(100, Console.BufferWidth - 1)));
             Console.SetCursorPosition(0, newPosition);
             Console.Write(waitMessage + "... Press any key to continue ");
 
-            CancellationTokenSource cancellationTokenSource = new();
-            //Show blinking cursor and wait for key
-            _ = ShowWaitCursorAsync(cancellationTokenSource.Token);
+            using CancellationTokenSource cancellationTokenSource = new();
+            Task cursorTask = ShowWaitCursorAsync(cancellationTokenSource.Token);
+            try
+            {
+                Console.ReadKey(intercept: true);
+            }
+            finally
+            {
+                cancellationTokenSource.Cancel();
+                try
+                {
+                    await cursorTask;
+                }
+                catch (OperationCanceledException) when (cancellationTokenSource.IsCancellationRequested)
+                {
+                }
 
-            Console.ReadKey(intercept: true);
-            cancellationTokenSource.Cancel();
-            Console.ResetColor();
-            Console.SetCursorPosition(0, cursorBeforeMove);
+                Console.ResetColor();
+                Console.SetCursorPosition(0, Math.Min(cursorBeforeMove, Console.BufferHeight - 1));
+            }
         }
-        internal async Task ShowWaitCursorAsync(CancellationToken cancellationToken)
+        private async Task ShowWaitCursorAsync(CancellationToken cancellationToken)
         {
             var cursorSymbols = new[] { '|', '/', '-', '\\' };
             int cursorIndex = 0;
+            int cursorLeft = Console.CursorLeft;
+            int cursorTop = Console.CursorTop;
 
-            while (!cancellationToken.IsCancellationRequested)
+            try
             {
-                SetRandomConsoleColor();
-
-                // Save the current cursor position
-                var originalCursorLeft = Console.CursorLeft;
-                var originalCursorTop = Console.CursorTop;
-
-                // Write the cursor symbol
-                Console.Write(cursorSymbols[cursorIndex]);
-
-                // Move the cursor back to the original position
-                Console.SetCursorPosition(originalCursorLeft, originalCursorTop);
-
-                // Wait before changing the cursor symbol
-                await Task.Delay(100, cancellationToken);
-
-                // Update the cursor symbol index
-                cursorIndex = (cursorIndex + 1) % cursorSymbols.Length;
+                while (!cancellationToken.IsCancellationRequested)
+                {
+                    SetRandomConsoleColor();
+                    Console.SetCursorPosition(cursorLeft, cursorTop);
+                    Console.Write(cursorSymbols[cursorIndex]);
+                    Console.SetCursorPosition(cursorLeft, cursorTop);
+                    await Task.Delay(100, cancellationToken);
+                    cursorIndex = (cursorIndex + 1) % cursorSymbols.Length;
+                }
             }
-
-            // Clear the cursor symbol after stopping
-            Console.ResetColor();
-            var currentCursorLeft = Console.CursorLeft;
-            var currentCursorTop = Console.CursorTop;
-            Console.SetCursorPosition(currentCursorLeft - 5, currentCursorTop);
-            Console.Write("     ");
-            Console.SetCursorPosition(currentCursorLeft, currentCursorTop);
+            finally
+            {
+                Console.ResetColor();
+                Console.SetCursorPosition(cursorLeft, cursorTop);
+                Console.Write(' ');
+            }
         }
-        internal void SetRandomConsoleColor()
+        private void SetRandomConsoleColor()
         {
-            // Exclude the background color if desired (optional)
             var consoleColors = Enum.GetValues(typeof(ConsoleColor)).Cast<ConsoleColor>().Where(c => c != Console.BackgroundColor).ToArray();
-
-            // Create a Random object
             Random random = new();
-
-            // Generate a random index based on the number of console colors
             int randomIndex = random.Next(consoleColors.Length);
-
-            // Set the console foreground color to the random color
             Console.ForegroundColor = (ConsoleColor)(consoleColors.GetValue(randomIndex) ?? ConsoleColor.Red);
         }
     }

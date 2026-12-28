@@ -31,6 +31,8 @@ public class LoggingDashboardDataService(IDashboardDataService inner, IJSRuntime
         await LogCallAsync(() => inner.GetIPDetailsAsync(ipAddress),
             result => ipAddress);
 
+    public Task<string?> GetCountryCodeForIPAsync(string ipAddress) => inner.GetCountryCodeForIPAsync(ipAddress);
+
     public async Task<List<CountryConnectionCount>> GetConnectionCountsByCountryAsync(DateTime fromDate, DateTime toDate) =>
         await LogCallAsync(() => inner.GetConnectionCountsByCountryAsync(fromDate, toDate),
             result => $"{result.Count} countries");
