@@ -37,7 +37,8 @@ async function showPort(event: MouseEvent, port: number) {
     } catch (error) { if (current === generation) { popup.value?.hide(); emit('error', error); } }
     finally { if (current === generation) loading.value = false; }
 }
-defineExpose({ showIP, showPort });
+function hide() { generation++; popup.value?.hide(); }
+defineExpose({ showIP, showPort, hide });
 </script>
 
 <template>

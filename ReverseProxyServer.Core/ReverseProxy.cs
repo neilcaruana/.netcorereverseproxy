@@ -329,25 +329,6 @@ public class ReverseProxy : IDisposable
             {
                 await OnNotification($"Error disposing incoming stream: {ex.Message}", connection, LogLevel.Debug);
             }
-
-            // Double-check target client disposal
-            if (targetTcpClient != null)
-            {
-                try
-                {
-                    if (destinationDataStream != null && destinationDataStream != targetTcpClient.GetStream())
-                    {
-                        destinationDataStream.Close();
-                        destinationDataStream.Dispose();
-                    }
-                    targetTcpClient.Close();
-                    targetTcpClient.Dispose();
-                }
-                catch (Exception ex)
-                {
-                    await OnNotification($"Final cleanup error for target client: {ex.Message}", connection, LogLevel.Debug);
-                }
-            }
         }
     }
     private async Task RelayTraffic(NetworkStream inputNetworkStream, NetworkStream outputNetworkStream, IReverseProxyConnection connection, CommunicationDirection direction, CancellationToken cancellationToken)
