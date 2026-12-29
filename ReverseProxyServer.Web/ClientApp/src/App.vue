@@ -13,6 +13,7 @@ import Message from 'primevue/message';
 import Tag from 'primevue/tag';
 import ToggleSwitch from 'primevue/toggleswitch';
 import DetailsPopup from './DetailsPopup.vue';
+import ConnectionCellActions from './ConnectionCellActions.vue';
 import PageControls from './PageControls.vue';
 import { request } from './api';
 import type { Config, Connection, ConnectionData, ConnectionsPage, Country, LogEvent, Paged, SearchResult, Statistics } from './types';
@@ -37,12 +38,14 @@ const stats = ref<Partial<Statistics>>({});
 const statsErrors = reactive<Partial<Record<keyof Statistics, string>>>({});
 const connections = ref<ConnectionsPage | null>(null);
 const connectionsLoading = ref(true);
+const keyboardPageLoading = ref(false);
+const pageFadeOutMs = 120;
 const connectionsError = ref('');
 const expanded = ref<Record<string, boolean>>({});
 const selectedRow = ref(0);
 const gridNavigation = ref<HTMLElement | null>(null);
 const darkTheme = ref(document.documentElement.classList.contains('app-dark'));
-const sessionData = reactive<Record<string, ConnectionData[]>>({});
+const sessionData = reactive<Record<string, { items: ConnectionData[]; inferredOrder: boolean }>>({});
 const loadingSessions = reactive(new Set<string>());
 const expandingAll = ref(false);
 const detailsPopup = ref<InstanceType<typeof DetailsPopup> | null>(null);
@@ -151,19 +154,35 @@ function updateUrl() {
     }
     history.replaceState(null, '', url);
 }
-async function loadConnections() {
-    if (!dateValid.value) { error.value = 'Select a valid date range.'; return; }
+async function loadConnections(nextPage?: number, animate = false) {
+    if (!dateValid.value) { error.value = 'Select a valid date range.'; return false; }
     const current = ++connectionRevision;
-    connectionsLoading.value = true; connectionsError.value = ''; connections.value = null;
-    collapseAll(); Object.keys(sessionData).forEach(key => delete sessionData[key]);
-    updateUrl();
+    connectionsLoading.value = true; connectionsError.value = '';
+    keyboardPageLoading.value = animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (nextPage === undefined) {
+        connections.value = null;
+        collapseAll(); Object.keys(sessionData).forEach(key => delete sessionData[key]);
+        updateUrl();
+    }
     try {
-        const rows = await request<ConnectionsPage>('/connections', { ...dateParams.value, page: page.value, pageSize: pageSize.value, ...filter, sort: sort.value, descending: descending.value, hideLocalTraffic: hideLocalTraffic.value });
-        if (current === connectionRevision) { selectedRow.value = 0; connections.value = rows; }
+        const pendingRows = request<ConnectionsPage>('/connections', { ...dateParams.value, page: nextPage ?? page.value, pageSize: pageSize.value, ...filter, sort: sort.value, descending: descending.value, hideLocalTraffic: hideLocalTraffic.value });
+        const [rows] = await Promise.all([
+            pendingRows,
+            keyboardPageLoading.value ? new Promise<void>(resolve => window.setTimeout(resolve, pageFadeOutMs)) : undefined
+        ]);
+        if (current !== connectionRevision) return false;
+        if (nextPage !== undefined) {
+            collapseAll(); Object.keys(sessionData).forEach(key => delete sessionData[key]);
+            page.value = rows.page;
+        }
+        selectedRow.value = 0; connections.value = rows;
+        if (nextPage !== undefined) updateUrl();
+        return true;
     } catch (e) {
         if (current === connectionRevision) connectionsError.value = e instanceof Error ? e.message : String(e);
+        return false;
     } finally {
-        if (current === connectionRevision) connectionsLoading.value = false;
+        if (current === connectionRevision) { connectionsLoading.value = false; keyboardPageLoading.value = false; }
     }
 }
 async function loadStatistic<K extends keyof Statistics>(key: K, path: string, current: number, dates: { from: string; to: string }) {
@@ -217,6 +236,10 @@ async function loadCountryCounts() {
     return countryLoad;
 }
 function changeFilter() { page.value = 1; selectedRow.value = 0; void loadConnections(); }
+function filterByCell(field: 'address' | 'localAddress' | 'remotePort' | 'localPort', value: string | number) {
+    filter[field] = String(value);
+    changeFilter();
+}
 function changeSort(field: string) { if (sort.value === field) descending.value = !descending.value; else { sort.value = field; descending.value = true; } page.value = 1; selectedRow.value = 0; void loadConnections(); }
 function rowClass(row: Connection) { return connections.value?.items[selectedRow.value]?.id === row.id ? 'selected-connection' : ''; }
 function tableKeydown(event: KeyboardEvent) {
@@ -236,24 +259,45 @@ async function navigateGrid(event: KeyboardEvent, container: HTMLElement) {
         case 'ArrowUp': selectedRow.value = Math.max(selectedRow.value - 1, 0); break;
         case 'PageDown': selectedRow.value = Math.min(selectedRow.value + 10, count - 1); break;
         case 'PageUp': selectedRow.value = Math.max(selectedRow.value - 10, 0); break;
-        case 'ArrowRight': if (connections.value.hasNextPage) { page.value++; selectedRow.value = 0; await loadConnections(); } break;
-        case 'ArrowLeft': if (connections.value.hasPreviousPage) { page.value--; selectedRow.value = 0; await loadConnections(); } break;
+        case 'ArrowRight': if (!connections.value.hasNextPage || !await changePage(page.value + 1, true)) return; break;
+        case 'ArrowLeft': if (!connections.value.hasPreviousPage || !await changePage(page.value - 1, true)) return; break;
         case 'Enter':
         case ' ': { const row = connections.value.items[selectedRow.value]; if (row) await toggleRow(row); break; }
     }
     await nextTick();
-    if (document.activeElement === container) container.querySelector('.selected-connection')?.scrollIntoView({ block: 'nearest' });
+    if (document.activeElement === container) {
+        if (event.key === 'PageUp' && selectedRow.value === 0) window.scrollTo({ top: 0 });
+        else container.querySelector('.selected-connection')?.scrollIntoView({ block: 'nearest' });
+    }
 }
 function collapseAll() { expansionGeneration++; expanded.value = {}; loadingSessions.clear(); expandingAll.value = false; }
+function orderPayloadsForDisplay(data: ConnectionData[]): ConnectionData[] {
+    if (data.length !== 2) return data;
+
+    const [first, second] = data;
+    if (
+        first?.communicationDirection === 'Outgoing' &&
+        second?.communicationDirection === 'Incoming' &&
+        /^HTTP\/1\.[01] [2-5]\d{2}(?: |\r?\n|$)/.test(first.data ?? '') &&
+        /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|CONNECT|TRACE) \S+ HTTP\/1\.[01]\r?\n/.test(second.data ?? '')
+    ) {
+        return [second, first];
+    }
+
+    return data;
+}
 async function toggleRow(row: Connection) {
     if (!connections.value?.sessionsWithData.includes(row.sessionId) || loadingSessions.has(row.sessionId)) return;
     if (expanded.value[row.sessionId]) { const copy = { ...expanded.value }; delete copy[row.sessionId]; expanded.value = copy; return; }
     const generation = expansionGeneration;
     loadingSessions.add(row.sessionId);
     try {
-        const data = sessionData[row.sessionId] ?? await request<ConnectionData[]>(`/connections/${encodeURIComponent(row.sessionId)}/data`);
-        if (generation !== expansionGeneration) return;
-        sessionData[row.sessionId] = data;
+        if (!sessionData[row.sessionId]) {
+            const data = await request<ConnectionData[]>(`/connections/${encodeURIComponent(row.sessionId)}/data`);
+            if (generation !== expansionGeneration) return;
+            const items = orderPayloadsForDisplay(data);
+            sessionData[row.sessionId] = { items, inferredOrder: items !== data };
+        }
         expanded.value = { ...expanded.value, [row.sessionId]: true };
     } catch (e) { if (generation === expansionGeneration) showError(e); }
     finally { if (generation === expansionGeneration) loadingSessions.delete(row.sessionId); }
@@ -312,7 +356,6 @@ async function expandAll() {
 function rowClicked(event: DataTableRowClickEvent<Connection>) {
     selectedRow.value = event.index;
     gridNavigation.value?.focus({ preventScroll: true });
-    void toggleRow(event.data);
 }
 function selectConnection(row: Connection) {
     const index = connections.value?.items.findIndex(item => item.id === row.id) ?? -1;
@@ -323,7 +366,10 @@ function expandButtonClicked(event: MouseEvent, row: Connection) {
     if (event.detail > 0) gridNavigation.value?.focus({ preventScroll: true });
     void toggleRow(row);
 }
-function changePage(next: number) { page.value = next; selectedRow.value = 0; void loadConnections(); }
+async function changePage(next: number, animate = false) {
+    if (connectionsLoading.value || !connections.value || next === page.value || next < 1 || next > connections.value.totalPages) return false;
+    return loadConnections(next, animate);
+}
 function filterByTopIP(ip: string) {
     Object.assign(filter, { type: '', address: ip, remotePort: '', localAddress: '', localPort: '', blacklisted: '', country: '' });
     changeFilter();
@@ -378,14 +424,17 @@ async function openTab(name: string, event?: MouseEvent) {
     }
 }
 async function initMap() {
-    if (!config.value?.mapboxAccessToken) { mapError.value = 'Configure Mapbox:AccessToken to display the map.'; return; }
-    if (!window.mapboxWorldView) { mapError.value = 'Mapbox map scripts could not be loaded.'; return; }
+    const token = config.value?.mapboxAccessToken;
+    if (!token) { mapError.value = 'Configure Mapbox:AccessToken to display the map.'; return; }
     try {
-        mapReady.value = await window.mapboxWorldView.init('world-map', config.value.mapboxAccessToken, { async invokeMethodAsync(name, value) {
+        const { loadWorldView } = await import('./loadWorldView');
+        const map = await loadWorldView();
+        if (tab.value !== 'worldview' || !document.getElementById('world-map')) return;
+        mapReady.value = await map.init('world-map', token, { async invokeMethodAsync(name, value) {
             if (name === 'OnCountryClicked') { Object.assign(filter, { type:'', address:'', remotePort:'', localAddress:'', localPort:'', blacklisted:'', country:value }); page.value = 1; await openTab('statistics'); await loadConnections(); }
             else if (name === 'OnMapError') mapError.value = value;
         } });
-        if (mapReady.value) { mapError.value = ''; window.mapboxWorldView.setCountryData(countryCounts.value); }
+        if (mapReady.value) { mapError.value = ''; map.setCountryData(countryCounts.value); }
     } catch (e) { mapError.value = `Map initialization failed: ${String(e)}`; }
 }
 function toggleMapLive() {
@@ -525,23 +574,33 @@ onBeforeUnmount(() => { document.removeEventListener('keydown', keydown); window
       </div>
       <div class="panel connection-panel"><div class="panel-head"><b><i class="pi pi-list" aria-hidden="true"></i> Connection Log</b><span v-if="connections">{{ connections.totalCount.toLocaleString() }} total records</span><span v-else-if="!connectionsLoading">Unavailable</span><PageControls :page="page" :total-pages="connections?.totalPages ?? 0" label="Connection pages" @change="changePage" /><Button icon="pi pi-expand" aria-label="Expand all" title="Expand all" size="small" outlined :loading="expandingAll" @click="expandAll" /><Button icon="pi pi-minus" aria-label="Collapse all" title="Collapse all" size="small" outlined @click="collapseAll" /></div>
         <p v-if="statsErrors.countries" class="load-error filter-error" role="alert">Country filter failed: {{ statsErrors.countries }}</p>
+        <p v-if="connections && connectionsError" class="load-error filter-error" role="alert">Failed to load page: {{ connectionsError }}</p>
         <span id="grid-navigation-help" class="visually-hidden">Use arrow keys to select rows or change pages, Page Up and Page Down to move ten rows, and Enter or Space to expand or collapse.</span>
         <div ref="gridNavigation" tabindex="0" aria-label="Connection log keyboard navigation" aria-describedby="grid-navigation-help" title="Use arrow keys to select rows or change pages, Page Up and Page Down to move ten rows, and Enter or Space to expand or collapse." @keydown="tableKeydown">
-        <DataTable :value="connections?.items ?? []" :aria-busy="connectionsLoading" data-key="sessionId" v-model:expanded-rows="expanded" :row-class="rowClass" :filters="{}" filter-display="row" lazy size="small" scrollable @row-click="rowClicked">
+        <DataTable :value="connections?.items ?? []" :aria-busy="connectionsLoading" :class="{ 'keyboard-page-loading': keyboardPageLoading && connectionsLoading && connections }" data-key="sessionId" v-model:expanded-rows="expanded" :row-class="rowClass" :filters="{}" filter-display="row" lazy size="small" scrollable @row-click="rowClicked">
           <Column field="actions" :show-filter-menu="false"><template #filter><Button icon="pi pi-filter-slash" aria-label="Clear filters" title="Clear filters" text size="small" @click="Object.assign(filter, { type:'',address:'',remotePort:'',localAddress:'',localPort:'',blacklisted:'',country:'' }); changeFilter()" /></template><template #body="{ data }"><Button v-if="connections?.sessionsWithData.includes(data.sessionId)" class="expand-toggle" :icon="expanded[data.sessionId] ? 'pi pi-chevron-down' : 'pi pi-chevron-right'" :loading="loadingSessions.has(data.sessionId)" text size="small" aria-label="Toggle connection data" @focus="selectConnection(data)" @click.stop="expandButtonClicked($event, data)" /><span v-else class="muted">−</span></template></Column>
           <Column field="connectionTime"><template #header><button class="sort" @click="changeSort('ConnectionTime')">Time <i v-if="sort === 'ConnectionTime'" :class="descending ? 'pi pi-sort-down' : 'pi pi-sort-up'"></i></button></template><template #body="{ data }"><span class="time-date">{{ formatConnectionDate(data.connectionTime) }}</span> <span class="muted">{{ data.connectionTime?.slice(11,19) }}</span></template></Column>
           <Column field="sessionId" header="Session"><template #body="{ data }"><code class="session-id" :title="data.sessionId">{{ data.sessionId?.slice(0,8) }}</code></template></Column>
           <Column field="proxyType" :show-filter-menu="false"><template #header><button class="sort" @click="changeSort('ProxyType')">Type <i v-if="sort === 'ProxyType'" :class="descending ? 'pi pi-sort-down' : 'pi pi-sort-up'"></i></button></template><template #filter><Select v-model="filter.type" :options="typeOptions" option-label="label" option-value="value" placeholder="All" aria-label="Connection type" size="small" @change="changeFilter" /></template><template #body="{ data }"><Tag class="type-tag" :severity="data.proxyType === 'HoneyPot' ? 'warn' : 'success'" :icon="data.proxyType === 'HoneyPot' ? 'pi pi-bullseye' : 'pi pi-arrow-right'" :value="data.proxyType === 'HoneyPot' ? 'Honeypot' : data.proxyType" /></template></Column>
-          <Column field="remoteAddress" :show-filter-menu="false"><template #header><button class="sort" @click="changeSort('RemoteAddress')">Remote IP <i v-if="sort === 'RemoteAddress'" :class="descending ? 'pi pi-sort-down' : 'pi pi-sort-up'"></i></button></template><template #filter><InputText v-model="filter.address" placeholder="Filter..." aria-label="Remote IP filter" size="small" @change="changeFilter" /></template><template #body="{ data }"><Button link class="address-link" size="small" :label="data.remoteAddress" @click.stop="detailsPopup?.showIP($event, data.remoteAddress)" /></template></Column>
+          <Column field="remoteAddress" :show-filter-menu="false"><template #header><button class="sort" @click="changeSort('RemoteAddress')">Remote IP <i v-if="sort === 'RemoteAddress'" :class="descending ? 'pi pi-sort-down' : 'pi pi-sort-up'"></i></button></template><template #filter><InputText v-model="filter.address" placeholder="Filter..." aria-label="Remote IP filter" size="small" @change="changeFilter" /></template>
+            <template #body="{ data }"><ConnectionCellActions field-label="remote IP" :value="data.remoteAddress" @filter="filterByCell('address', data.remoteAddress)" @copy="copy(data.remoteAddress)"><Button link class="address-link" size="small" :label="data.remoteAddress" @click.stop="detailsPopup?.showIP($event, data.remoteAddress)" /></ConnectionCellActions></template>
+          </Column>
           <Column field="status" header="Status" :show-filter-menu="false"><template #filter><Select v-model="filter.blacklisted" :options="blockedOptions" option-label="label" option-value="value" placeholder="All" aria-label="Blocked status" size="small" @change="changeFilter" /></template><template #body="{ data }"><Button v-if="connections?.blacklistedIPs.includes(data.remoteAddress)" class="status-badge" icon="pi pi-shield" label="Blocked" severity="danger" text size="small" @click.stop="detailsPopup?.showIP($event, data.remoteAddress)" /></template></Column>
           <Column field="country" header="Country" :show-filter-menu="false"><template #filter><Select v-model="filter.country" :options="countryOptions" option-label="label" option-value="countryCode" :filter-fields="['countryName','countryCode']" placeholder="All" aria-label="Country filter" filter size="small" @change="changeFilter" /></template><template #body="{ data }"><Button v-if="connections?.countryCodeMap[data.remoteAddress]" class="country-badge" text size="small" @click.stop="detailsPopup?.showIP($event, data.remoteAddress)"><img v-if="flagUrl(connections.countryCodeMap[data.remoteAddress])" class="country-flag" :src="flagUrl(connections.countryCodeMap[data.remoteAddress])" alt="" /><span>{{ connections.countryCodeMap[data.remoteAddress] }}</span></Button></template></Column>
-          <Column field="remotePort" :show-filter-menu="false"><template #header><button class="sort" @click="changeSort('RemotePort')">Port <i v-if="sort === 'RemotePort'" :class="descending ? 'pi pi-sort-down' : 'pi pi-sort-up'"></i></button></template><template #filter><InputText v-model="filter.remotePort" placeholder="Filter..." aria-label="Remote port filter" size="small" @change="changeFilter" /></template><template #body="{ data }"><Button link class="address-link" size="small" :label="String(data.remotePort)" @click.stop="detailsPopup?.showPort($event, data.remotePort)" /></template></Column>
+          <Column field="remotePort" :show-filter-menu="false"><template #header><button class="sort" @click="changeSort('RemotePort')">Port <i v-if="sort === 'RemotePort'" :class="descending ? 'pi pi-sort-down' : 'pi pi-sort-up'"></i></button></template><template #filter><InputText v-model="filter.remotePort" placeholder="Filter..." aria-label="Remote port filter" size="small" @change="changeFilter" /></template>
+            <template #body="{ data }"><ConnectionCellActions field-label="remote port" :value="data.remotePort" @filter="filterByCell('remotePort', data.remotePort)" @copy="copy(String(data.remotePort))"><Button link class="address-link" size="small" :label="String(data.remotePort)" @click.stop="detailsPopup?.showPort($event, data.remotePort)" /></ConnectionCellActions></template>
+          </Column>
           <Column field="direction"><template #body><i class="pi pi-arrow-right direction-arrow" aria-hidden="true"></i></template></Column>
-          <Column field="localAddress" :show-filter-menu="false"><template #header><button class="sort" @click="changeSort('LocalAddress')">Local address <i v-if="sort === 'LocalAddress'" :class="descending ? 'pi pi-sort-down' : 'pi pi-sort-up'"></i></button></template><template #filter><InputText v-model="filter.localAddress" placeholder="Filter..." aria-label="Local address filter" size="small" @change="changeFilter" /></template><template #body="{ data }"><code class="local-address">{{ data.localAddress }}</code></template></Column>
-          <Column field="localPort" :show-filter-menu="false"><template #header><button class="sort" @click="changeSort('LocalPort')">Port <i v-if="sort === 'LocalPort'" :class="descending ? 'pi pi-sort-down' : 'pi pi-sort-up'"></i></button></template><template #filter><InputText v-model="filter.localPort" placeholder="Filter..." aria-label="Local port filter" size="small" @change="changeFilter" /></template><template #body="{ data }"><Button link class="address-link" size="small" :label="String(data.localPort)" @click.stop="detailsPopup?.showPort($event, data.localPort)" /></template></Column>
+          <Column field="localAddress" :show-filter-menu="false"><template #header><button class="sort" @click="changeSort('LocalAddress')">Local address <i v-if="sort === 'LocalAddress'" :class="descending ? 'pi pi-sort-down' : 'pi pi-sort-up'"></i></button></template><template #filter><InputText v-model="filter.localAddress" placeholder="Filter..." aria-label="Local address filter" size="small" @change="changeFilter" /></template>
+            <template #body="{ data }"><ConnectionCellActions field-label="local IP" :value="data.localAddress" @filter="filterByCell('localAddress', data.localAddress)" @copy="copy(data.localAddress)"><code class="local-address">{{ data.localAddress }}</code></ConnectionCellActions></template>
+          </Column>
+          <Column field="localPort" :show-filter-menu="false"><template #header><button class="sort" @click="changeSort('LocalPort')">Port <i v-if="sort === 'LocalPort'" :class="descending ? 'pi pi-sort-down' : 'pi pi-sort-up'"></i></button></template><template #filter><InputText v-model="filter.localPort" placeholder="Filter..." aria-label="Local port filter" size="small" @change="changeFilter" /></template>
+            <template #body="{ data }"><ConnectionCellActions field-label="local port" :value="data.localPort" @filter="filterByCell('localPort', data.localPort)" @copy="copy(String(data.localPort))"><Button link class="address-link" size="small" :label="String(data.localPort)" @click.stop="detailsPopup?.showPort($event, data.localPort)" /></ConnectionCellActions></template>
+          </Column>
           <template #expansion="{ data }">
-            <ol v-if="sessionData[data.sessionId]?.length" class="payload-list" aria-label="Connection data in recorded order">
-              <li v-for="item in sessionData[data.sessionId]" :key="item.id" class="payload">
+            <ol v-if="sessionData[data.sessionId]?.items.length" class="payload-list" :aria-label="sessionData[data.sessionId]?.inferredOrder ? 'Connection data in inferred HTTP order' : 'Connection data in recorded order'">
+              <li v-for="(item, index) in sessionData[data.sessionId]?.items" :key="item.id" class="payload">
+                <small v-if="index === 0 && sessionData[data.sessionId]?.inferredOrder">Order inferred from HTTP request and response.</small>
                 <div class="payload-heading">
                   <Tag class="payload-tag" :severity="item.communicationDirection === 'Incoming' ? 'info' : item.communicationDirection === 'Outgoing' ? 'success' : 'secondary'" :icon="item.communicationDirection === 'Incoming' ? 'pi pi-arrow-down-left' : item.communicationDirection === 'Outgoing' ? 'pi pi-arrow-up-right' : undefined" :value="item.communicationDirection || 'Unknown'" />
                   <span v-if="item.communicationDirection === 'Incoming'">Remote → Local</span><span v-else-if="item.communicationDirection === 'Outgoing'">Local → Remote</span>

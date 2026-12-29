@@ -51,6 +51,23 @@ namespace ReverseProxyServer.Core.Helpers
                         throw new Exception($"Invalid target port specified {endpoint.TargetPort}");
                 }
             }
+
+            var dashboardUrl = settings.DashboardUrl;
+            if (string.IsNullOrWhiteSpace(dashboardUrl) ||
+                string.IsNullOrWhiteSpace(settings.ProxyEventsPublisherKey) ||
+                !Uri.TryCreate(dashboardUrl, UriKind.Absolute, out var dashboardUri) ||
+                !(dashboardUri.Scheme == Uri.UriSchemeHttps || (dashboardUri.Scheme == Uri.UriSchemeHttp && dashboardUri.IsLoopback)) ||
+                !string.IsNullOrEmpty(dashboardUri.UserInfo) || !string.IsNullOrEmpty(dashboardUri.Query) || !string.IsNullOrEmpty(dashboardUri.Fragment))
+            {
+                settings.DashboardUrl = string.Empty;
+                return;
+            }
+
+            var path = dashboardUri.AbsolutePath.TrimEnd('/');
+            settings.DashboardUrl = new UriBuilder(dashboardUri)
+            {
+                Path = path.EndsWith("/publish", StringComparison.OrdinalIgnoreCase) ? path : path + "/publish"
+            }.Uri.AbsoluteUri;
         }
     }
 }

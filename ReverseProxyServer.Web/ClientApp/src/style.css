@@ -46,8 +46,13 @@ h1 { margin: 0 0 .25rem; font-size: 2.125rem; line-height: 1.15; } h1 .pi { font
 .connection-panel .panel-head .p-button, .pager .p-button { min-width: 1.75rem; height: 1.75rem; padding: .25rem .4rem; font-size: .75rem; }
 .pager { gap: .2rem; } .pager .pi { font-size: .75rem; }
 .sort { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; cursor: pointer; } .sort .pi { font-size: .625rem; }
-.sort:focus-visible, [aria-label="Connection log keyboard navigation"]:focus-visible { outline: 1px solid var(--p-primary-color); outline-offset: 2px; }
+.sort:focus-visible { outline: 1px solid var(--p-primary-color); outline-offset: 2px; }
+[aria-label="Connection log keyboard navigation"]:focus { outline: none; }
 .connection-panel .p-datatable { font-size: .8125rem; } .connection-panel .p-datatable-table { min-width: 980px; }
+@media (prefers-reduced-motion: no-preference) {
+    .connection-panel .p-datatable-tbody { transition: opacity 150ms ease-out; }
+    .connection-panel .keyboard-page-loading .p-datatable-tbody { opacity: .35; transition-duration: 100ms; }
+}
 .grid-loading { position: sticky; left: 0; width: min(100%, calc(100vw - 4rem)); min-height: 9rem; display: grid; place-items: center; color: var(--p-primary-600); }
 .grid-loading .pi { font-size: 1rem; }
 @media (prefers-reduced-motion: reduce) { .grid-loading .pi-spin { animation: none; } }

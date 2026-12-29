@@ -39,12 +39,6 @@ public class ReverseProxy : IDisposable
 
     public ReverseProxy(IProxyConfig settings, CancellationToken cancellationToken, ILogger? externalLogger = null)
     {
-        if (settings == null)
-            throw new ArgumentException("Settings cannot be null", nameof(settings));
-
-        if (!settings.EndPoints.Any())
-            throw new ArgumentException("No settings provided", nameof(settings.EndPoints));
-
         ProxySettingsValidator.Validate(settings);
 
         this.settings = settings;

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue';
 import Button from 'primevue/button';
 import Message from 'primevue/message';
-import App from './App.vue';
+
+const App = defineAsyncComponent(() => import('./App.vue'));
 
 interface AuthenticationUser {
     isAuthenticated: boolean;

@@ -5,10 +5,14 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>5e24e2fa-81f6-42e5-8402-ff30c304897e</UserSecretsId>
+    <SpaRoot>ClientApp</SpaRoot>
+    <SpaProxyServerUrl>http://localhost:5173</SpaProxyServerUrl>
+    <SpaProxyLaunchCommand>npm run dev</SpaProxyLaunchCommand>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="11.0.1" />
+    <PackageReference Include="Microsoft.AspNetCore.SpaProxy" Version="11.0.1" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,13 +27,23 @@
   </ItemGroup>
 
   <Target Name="BuildDashboardPreview" BeforeTargets="ComputeFilesToPublish">
-    <Exec WorkingDirectory="$(MSBuildProjectDirectory)\ClientApp" Command="npm run build" />
+    <PropertyGroup>
+      <_DashboardBuildDir>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'DashboardPublish'))</_DashboardBuildDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_DashboardSource Include="$(SpaRoot)\**\*" Exclude="$(SpaRoot)\node_modules\**\*;$(SpaRoot)\dist\**\*" />
+    </ItemGroup>
+    <RemoveDir Directories="$(_DashboardBuildDir)" />
+    <Copy SourceFiles="@(_DashboardSource)"
+          DestinationFiles="@(_DashboardSource->'$(_DashboardBuildDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Exec WorkingDirectory="$(_DashboardBuildDir)" Command="npm ci --include=dev" />
+    <Exec WorkingDirectory="$(_DashboardBuildDir)" Command="npm run build -- --outDir dist" />
   </Target>
 
   <Target Name="IncludeDashboardPreview" AfterTargets="ComputeFilesToPublish" BeforeTargets="_HandleFileConflictsForPublish">
     <ItemGroup>
       <ResolvedFileToPublish Remove="$(MSBuildProjectDirectory)\wwwroot\preview\**\*;wwwroot\preview\**\*" />
-      <_DashboardPreview Include="$(MSBuildProjectDirectory)\wwwroot\preview\**\*" />
+      <_DashboardPreview Include="$(_DashboardBuildDir)\dist\**\*" />
       <ResolvedFileToPublish Include="@(_DashboardPreview)"
                              RelativePath="wwwroot\preview\%(_DashboardPreview.RecursiveDir)%(_DashboardPreview.Filename)%(_DashboardPreview.Extension)"
                              CopyToPublishDirectory="PreserveNewest" />

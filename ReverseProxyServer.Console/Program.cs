@@ -23,7 +23,6 @@ namespace ReverseProxyServer
         private static readonly CancellationTokenSource logCancellationSource = new();
         private static readonly SemaphoreSlim logSemaphore = new(1, 1);
         private static readonly SettingsManager settingsManager = new();
-        private static readonly AsyncLocal<bool?> localTraffic = new();
 
         public static async Task Main(string[] args)
         {
@@ -41,6 +40,7 @@ namespace ReverseProxyServer
 
                 //Load settings and managers 
                 settings = settingsManager.LoadProxySettings();
+                ReverseProxy reverseProxy = new(settings, reverseProxyCancellationSource.Token);
                 if (settings.SentinelMode)
                     await logger.LogInfoAsync($"Sentinel Mode: ON");
 
@@ -51,21 +51,8 @@ namespace ReverseProxyServer
                     consoleManager = new ConsoleDatabaseManager(settings.DatabasePath);
 
                 await logger.LogInfoAsync("Loading loggers...");
-                var publisherKey = settings.ProxyEventsPublisherKey;
-                var dashboardUrl = settings.DashboardUrl;
-                string? publisherUrl = null;
-                if (!string.IsNullOrWhiteSpace(dashboardUrl) &&
-                    !string.IsNullOrWhiteSpace(publisherKey) &&
-                    Uri.TryCreate(dashboardUrl, UriKind.Absolute, out var dashboardUri) &&
-                    (dashboardUri.Scheme == Uri.UriSchemeHttps || (dashboardUri.Scheme == Uri.UriSchemeHttp && dashboardUri.IsLoopback)) &&
-                    string.IsNullOrEmpty(dashboardUri.UserInfo) && string.IsNullOrEmpty(dashboardUri.Query) && string.IsNullOrEmpty(dashboardUri.Fragment))
-                {
-                    var path = dashboardUri.AbsolutePath.TrimEnd('/');
-                    publisherUrl = new UriBuilder(dashboardUri) { Path = path.EndsWith("/publish", StringComparison.OrdinalIgnoreCase) ? path : path + "/publish" }.Uri.AbsoluteUri;
-                }
-
-                logger = LoggerFactory.CreateCompositeLogger(settings.LogLevel, logCancellationSource.Token, publisherUrl, "X-Proxy-Publisher-Key", publisherKey, () => localTraffic.Value);
-                if (publisherUrl is null && !string.IsNullOrWhiteSpace(dashboardUrl))
+                logger = LoggerFactory.CreateCompositeLogger(settings.LogLevel, logCancellationSource.Token, settings.DashboardUrl, settings.ProxyEventsPublisherKey);
+                if (string.IsNullOrEmpty(settings.DashboardUrl))
                     await logger.LogWarningAsync("Live-event publishing is disabled: configure ProxyEventsPublisherKey and an HTTPS dashboard URL (HTTP is allowed only on loopback).");
 
                 //Check if in Sentinal mode (Listen on all available ports on the machine)
@@ -74,8 +61,6 @@ namespace ReverseProxyServer
 
                 await logger.LogInfoAsync($"Starting Reverse proxy server on {Dns.GetHostName()}");
                 serverDBInstance = consoleManager.RegisterServer(consoleHelper.GetFileVersion());
-
-                ReverseProxy reverseProxy = new(settings, reverseProxyCancellationSource.Token);
 
                 reverseProxy.BeforeNewConnection += ReverseProxy_BeforeNewConnection;
                 reverseProxy.NewConnection += ReverseProxy_OnNewConnection;
@@ -234,7 +219,6 @@ namespace ReverseProxyServer
 
         private static async Task ReverseProxy_Error(object sender, NotificationErrorEventArgs e)
         {
-            localTraffic.Value = e.IsLocal;
             await logSemaphore.WaitAsync(logCancellationSource.Token);
 
             await logger.LogErrorAsync(e.ErrorMessage, e.Exception, e.SessionId);
@@ -244,7 +228,6 @@ namespace ReverseProxyServer
         }
         private static async Task ReverseProxy_Notification(object sender, NotificationEventArgs e)
         {
-            localTraffic.Value = e.IsLocal;
             await logSemaphore.WaitAsync(logCancellationSource.Token);
             switch (e.LogLevel)
             {
@@ -280,7 +263,6 @@ namespace ReverseProxyServer
         }
         private static async Task ReverseProxy_OnNewConnection(object sender, ConnectionEventArgs e)
         {
-            localTraffic.Value = e.IsLocal;
             try
             {
                 if (consoleManager != null)
@@ -319,7 +301,6 @@ namespace ReverseProxyServer
         }
         private static async Task ReverseProxy_NewConnectionData(object sender, ConnectionDataEventArgs e)
         {
-            localTraffic.Value = e.IsLocal;
             try
             {
                 if (consoleManager != null)

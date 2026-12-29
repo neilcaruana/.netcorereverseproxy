@@ -15,8 +15,12 @@ const pages = computed(() => {
   <nav v-if="totalPages > 1" class="pager" :aria-label="label">
     <Button icon="pi pi-angle-double-left" aria-label="First page" size="small" outlined :disabled="page <= 1" @click="emit('change', 1)" />
     <Button icon="pi pi-angle-left" aria-label="Previous page" size="small" outlined :disabled="page <= 1" @click="emit('change', page - 1)" />
-    <Button v-for="number in pages" :key="number" :label="String(number)" :aria-current="number === page ? 'page' : undefined" size="small" :outlined="number !== page" @click="emit('change', number)" />
+    <Button v-for="number in pages" :key="number" class="pager-number" :label="String(number)" :aria-current="number === page ? 'page' : undefined" size="small" :outlined="number !== page" @click="emit('change', number)" />
     <Button icon="pi pi-angle-right" aria-label="Next page" size="small" outlined :disabled="page >= totalPages" @click="emit('change', page + 1)" />
     <Button icon="pi pi-angle-double-right" aria-label="Last page" size="small" outlined :disabled="page >= totalPages" @click="emit('change', totalPages)" />
   </nav>
 </template>
+
+<style scoped>
+.pager-number.p-button { transition: none; }
+</style>
