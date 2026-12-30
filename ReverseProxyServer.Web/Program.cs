@@ -13,6 +13,7 @@ using ReverseProxyServer.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddEnvironmentVariables(prefix: "REVERSEPROXY_");
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 var allowedUsers = builder.Configuration.GetSection("Authentication:AllowedUsers").Get<string[]>() ?? [];
 var googleClientId = builder.Configuration["Authentication:Google:ClientId"];
 var googleClientSecret = builder.Configuration["Authentication:Google:ClientSecret"];
@@ -98,7 +99,10 @@ builder.Services.AddAuthorization(options => options.AddPolicy("ProxyPublisher",
     .AddAuthenticationSchemes(PublisherAuthenticationHandler.SchemeName)
     .RequireAuthenticatedUser()));
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
-builder.Services.AddAntiforgery();
+builder.Services.AddAntiforgery(options =>
+{
+    options.Cookie.SecurePolicy = isDevelopment ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+});
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<ProxyEventRelay>();
 
@@ -115,8 +119,14 @@ builder.Services.AddSingleton<PortLookupService>();
 // Configure database path from appsettings
 builder.Services.Configure<DatabaseSettings>(builder.Configuration.GetSection("Database"));
 builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(365);
+    options.IncludeSubDomains = true;
+});
 
 var app = builder.Build();
+app.UseDashboardSecurityHeaders();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

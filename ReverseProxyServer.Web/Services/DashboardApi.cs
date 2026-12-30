@@ -10,10 +10,14 @@ public static class DashboardApi
     public static void MapDashboardApi(this WebApplication app)
     {
         var api = app.MapGroup("/api/dashboard").RequireAuthorization();
+        api.AddEndpointFilter(async (context, next) =>
+        {
+            context.HttpContext.Response.Headers.CacheControl = "no-store";
+            return await next(context);
+        });
 
         api.MapGet("/config", (HttpContext context, IConfiguration configuration, IAntiforgery antiforgery, IOptionsMonitor<DatabaseSettings> settings) =>
         {
-            context.Response.Headers.CacheControl = "no-store";
             var database = settings.CurrentValue;
             return Results.Ok(new
             {
