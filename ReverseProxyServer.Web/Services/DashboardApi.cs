@@ -31,35 +31,32 @@ public static class DashboardApi
             });
         });
 
-        api.MapGet("/statistics", async (DateTime from, DateTime to, DashboardDataService service) =>
+        api.MapGet("/statistics", async (DateTime from, DateTime to, bool? hideLocalTraffic, DashboardDataService service) =>
         {
             if (from > to) return Results.BadRequest("The start date must not be after the end date.");
-            var connections = service.GetConnectionStatsAsync(from, to);
-            var ips = service.GetUniqueIPsCountAsync(from, to);
-            var ports = service.GetUniquePortsCountAsync(from, to);
-            var blocked = service.GetBlacklistedIPsCountAsync(from, to);
-            var top = service.GetTopConnectionAsync(from, to);
-            var bandwidth = service.GetBandwidthStatsAsync(from, to);
-            var countries = service.GetDistinctCountriesAsync(from, to);
+            var connections = service.GetConnectionStatsAsync(from, to, hideLocalTraffic == true);
+            var ips = service.GetUniqueIPsCountAsync(from, to, hideLocalTraffic);
+            var ports = service.GetUniquePortsCountAsync(from, to, hideLocalTraffic);
+            var top = service.GetTopConnectionAsync(from, to, hideLocalTraffic == true);
+            var bandwidth = service.GetBandwidthStatsAsync(from, to, hideLocalTraffic == true);
+            var countries = service.GetDistinctCountriesAsync(from, to, hideLocalTraffic == true);
             var searchCount = service.GetTotalConnectionDataCountAsync();
-            await Task.WhenAll(connections, ips, ports, blocked, top, bandwidth, countries, searchCount);
+            await Task.WhenAll(connections, ips, ports, top, bandwidth, countries, searchCount);
             return Results.Ok(new { connections = await connections, ips = await ips, ports = await ports,
-                blocked = await blocked, top = await top, bandwidth = await bandwidth,
+                top = await top, bandwidth = await bandwidth,
                 countries = await countries, searchCount = await searchCount });
         });
 
-        api.MapGet("/statistics/connections", async (DateTime from, DateTime to, DashboardDataService service) =>
-            from > to ? Results.BadRequest("The start date must not be after the end date.") : Results.Ok(new { value = await service.GetConnectionStatsAsync(from, to) }));
-        api.MapGet("/statistics/top", async (DateTime from, DateTime to, DashboardDataService service) =>
-            from > to ? Results.BadRequest("The start date must not be after the end date.") : Results.Ok(new { value = await service.GetTopConnectionAsync(from, to) }));
-        api.MapGet("/statistics/bandwidth", async (DateTime from, DateTime to, DashboardDataService service) =>
-            from > to ? Results.BadRequest("The start date must not be after the end date.") : Results.Ok(new { value = await service.GetBandwidthStatsAsync(from, to) }));
-        api.MapGet("/statistics/ips", async (DateTime from, DateTime to, DashboardDataService service) =>
-            from > to ? Results.BadRequest("The start date must not be after the end date.") : Results.Ok(new { value = await service.GetUniqueIPsCountAsync(from, to) }));
-        api.MapGet("/statistics/ports", async (DateTime from, DateTime to, DashboardDataService service) =>
-            from > to ? Results.BadRequest("The start date must not be after the end date.") : Results.Ok(new { value = await service.GetUniquePortsCountAsync(from, to) }));
-        api.MapGet("/statistics/blocked", async (DateTime from, DateTime to, DashboardDataService service) =>
-            from > to ? Results.BadRequest("The start date must not be after the end date.") : Results.Ok(new { value = await service.GetBlacklistedIPsCountAsync(from, to) }));
+        api.MapGet("/statistics/connections", async (DateTime from, DateTime to, bool? hideLocalTraffic, DashboardDataService service) =>
+            from > to ? Results.BadRequest("The start date must not be after the end date.") : Results.Ok(new { value = await service.GetConnectionStatsAsync(from, to, hideLocalTraffic == true) }));
+        api.MapGet("/statistics/top", async (DateTime from, DateTime to, bool? hideLocalTraffic, DashboardDataService service) =>
+            from > to ? Results.BadRequest("The start date must not be after the end date.") : Results.Ok(new { value = await service.GetTopConnectionAsync(from, to, hideLocalTraffic == true) }));
+        api.MapGet("/statistics/bandwidth", async (DateTime from, DateTime to, bool? hideLocalTraffic, DashboardDataService service) =>
+            from > to ? Results.BadRequest("The start date must not be after the end date.") : Results.Ok(new { value = await service.GetBandwidthStatsAsync(from, to, hideLocalTraffic == true) }));
+        api.MapGet("/statistics/ips", async (DateTime from, DateTime to, bool? hideLocalTraffic, DashboardDataService service) =>
+            from > to ? Results.BadRequest("The start date must not be after the end date.") : Results.Ok(new { value = await service.GetUniqueIPsCountAsync(from, to, hideLocalTraffic) }));
+        api.MapGet("/statistics/ports", async (DateTime from, DateTime to, bool? hideLocalTraffic, DashboardDataService service) =>
+            from > to ? Results.BadRequest("The start date must not be after the end date.") : Results.Ok(new { value = await service.GetUniquePortsCountAsync(from, to, hideLocalTraffic) }));
         api.MapGet("/statistics/countries", async (DateTime from, DateTime to, bool? hideLocalTraffic, DashboardDataService service) =>
             from > to ? Results.BadRequest("The start date must not be after the end date.") : Results.Ok(new { value = await service.GetDistinctCountriesAsync(from, to, hideLocalTraffic == true) }));
         api.MapGet("/statistics/search-count", async (DashboardDataService service) =>

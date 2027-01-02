@@ -14,7 +14,11 @@ A high-performance TCP reverse proxy and honeypot built in C# on .NET 11. Design
 * **Cancellation Support** — Graceful shutdown with proper cleanup
 
 ## Configuration
-Listening endpoints are configured through `appsettings.json`. Each entry in the `EndPoints` section defines a proxy endpoint with its own type, listening port ranges, target host, and target port.
+Listening endpoints are configured through `appsettings.json`. Each entry in `EndPoints` defines a proxy type, listening address, and port range. Set `TargetHost` and `TargetPort` only for forwarding endpoints.
+
+Each honeypot endpoint accepts one port or one inclusive range. To skip ports already in use on the host, split the range into separate endpoint entries on either side of those ports, as in the Release configuration.
+
+The Release honeypot config covers 49,138 TCP ports below 49152 on `192.168.1.100`, excluding the web proxy ports and the ports reserved for other services in this setup. This config does not change modem forwarding or firewall rules. Before forwarding a range, confirm the honeypot owns those listeners.
 
 The `DashboardUrl` setting points to the dashboard's SignalR hub for real-time event streaming. Startup validates this optional setting along with the proxy configuration. If `DashboardUrl` is blank or cannot be used for publishing, the console logs a warning and starts the proxy without live-event publishing.
 
@@ -38,9 +42,17 @@ Publishing requires Node.js. It runs `npm ci` from the lockfile and builds the f
 
 The statistics cards, connection log, country filter and search count load independently. A slow or failed section does not prevent the others from appearing; refresh retries them for the selected date range. World View data and search results also load independently of the statistics.
 
+Next to Total connections, the Blacklisted connections card shows the share of connections from currently blacklisted IPs, with the abbreviated connection count on the line below. Hover over the count to see the exact number.
+
+The Source card shows the number of distinct known countries in the selected range, with distinct IP and port counts underneath.
+
 Use the top-right menu for the signed-in account, Settings, theme and sign-out. Settings retains database selection, database size and connection log page size; Ctrl+Shift+D also opens it. The theme preference is saved in the browser. The World View map's Light and Dark buttons control the map style separately.
 
-**Settings → Hide local network traffic** is on by default and remembered in the browser. The connection grid and World View heatmap use the stored `Connections.IsLocal` flag. The proxy classifies the source address it sees once on accept using Kavalan's `IsPublicIpAddress`, so traffic rewritten by an upstream device to a local address is hidden too. Realtime and World View live animations use a fallback for events without a local-traffic flag: they skip events with a correlation ID, request logs, and StreamReader disposal messages. This can also hide non-local live events; turn the setting off to see all live events. No records are deleted; headline statistics, Search and the legacy dashboard remain unfiltered.
+Open the header date range to choose a recent period, a calendar period, or **Select from calendar** for a custom start and end. The closed picker shows the duration badge and the selected preset name or date interval. Presets use the server clock, and weeks start on Monday. On phones, the picker scrolls internally when space is limited. Swipe the dashboard tabs sideways to reach sections that don't fit on screen.
+
+**Settings → Hide local network traffic in dashboard totals and history** is on by default and remembered in the browser. It applies to the connection grid, headline statistics, and World View heatmap counts using the stored `Connections.IsLocal` flag. The proxy classifies the source address it sees once on accept using Kavalan's `IsPublicIpAddress`, so traffic rewritten by an upstream device to a local address is hidden too. Realtime and World View live animations do not use this setting. Realtime shows the events published at the console's current log level. No records are deleted; Search and the legacy dashboard remain unfiltered.
+
+Realtime always uses the terminal view. It spans the full dashboard width, fills the remaining viewport below the navigation and feed controls, and scrolls independently.
 
 New connections use random eight-character Base62 session IDs. Existing IDs are unchanged. Expanded grid payloads are looked up by session ID, regardless of the toggle. The Vue dashboard keeps database order except when exactly two payloads look like an HTTP/1.x response followed by its request. It shows the request first and labels the order as inferred. If local and non-local connections share a session ID, their payloads may appear together.
 
@@ -50,11 +62,13 @@ Hover over a connection row or tab into it to reveal **Filter by** and **Copy** 
 
 Paging reuses the grid’s row elements and keeps the pager in place. Expanded details close when the new page is shown; payloads and row actions still use the connection shown in each row, not its position.
 
+Expand All opens data-bearing rows on the current page together and loads uncached payloads with up to four requests in parallel. Each detail panel shows its own loading or error state. Collapse All cancels pending payload requests.
+
 Click a connection row to select it without expanding it. Use the row's expand button, Enter, or Space to toggle its details. To navigate the connection log by keyboard, use Up/Down to select a row, Page Up/Down to move ten rows, and Left/Right to change pages. The current rows and pager stay visible until the new page is ready, then update immediately without a fade. When Page Up reaches the first row, the page scrolls to the top to show the dashboard header. The selected row stays highlighted without an outline around the grid. Navigation works on the Statistics page when the page or grid has focus, including after selecting the Statistics tab; inputs and other controls retain their normal shortcuts.
 
 World View uses Mapbox GL JS and requires a public Mapbox access token. For local development, store it outside source control with `dotnet user-secrets set "Mapbox:AccessToken" "YOUR_PUBLIC_TOKEN" --project ReverseProxyServer.Web`. For IIS, configure the application pool environment variable `Mapbox__AccessToken`. Browser maps necessarily expose the public token; restrict its allowed URLs to the dashboard's host and grant only the required scopes. Do not commit the token. The heatmap uses Mapbox's hosted country vector tiles and connection counts for the selected date range; only IP addresses with country data are included. Click a colored country to view its filtered connections, switch between light and dark map styles, and share the current map position using the URL.
 
-The World View **Live** button animates incoming connections with known country data toward the server country, using approximate country centers. Configure `ServerLocation:CountryCode` (or `ServerLocation__CountryCode` in IIS) as an ISO alpha-2 code; it defaults to `MT` (Malta). Live events require the console's `DashboardUrl` connection to the dashboard. Connections without available country data are not drawn, and animation volume is capped during busy periods.
+The World View toggle is outlined when it reads **Live: Off** and green when it reads **Live: On**. When enabled, it animates incoming connections with known country data toward the server country, using approximate country centers. Configure `ServerLocation:CountryCode` (or `ServerLocation__CountryCode` in IIS) as an ISO alpha-2 code; it defaults to `MT` (Malta). Live events require the console's `DashboardUrl` connection to the dashboard. Connections without available country data are not drawn, and animation volume is capped during busy periods.
 
 ### Dashboard authentication and live-event publishing
 
@@ -97,16 +111,12 @@ Authentication cookies use a dedicated Data Protection key ring at `C:\ProgramDa
     {
       "ProxyType": "Honeypot",
       "ListeningAddress": "192.168.1.100",
-      "ListeningPortRange": "1-79",
-      "TargetHost": "localhost",
-      "TargetPort": -1
+      "ListeningPortRange": "1-79"
     },
     {
       "ProxyType": "Honeypot",
       "ListeningAddress": "192.168.1.100",
-      "ListeningPortRange": "82-442",
-      "TargetHost": "localhost",
-      "TargetPort": -1
+      "ListeningPortRange": "82-442"
     }
   ]
 }

@@ -9,8 +9,8 @@ export interface Config {
 }
 export interface Country { countryCode: string; countryName: string; connectionCount?: number }
 export interface Statistics {
-    connections: { totalConnections: number; forwardConnections: number; honeypotConnections: number };
-    ips: number; ports: number; blocked: number;
+    connections: { totalConnections: number; forwardConnections: number; honeypotConnections: number; blacklistedConnections: number };
+    ips: number; ports: number;
     top: { ipAddress: string; hits: number; countryCode: string | null; countryName: string | null } | null;
     bandwidth: { incomingBytes: number; outgoingBytes: number; totalBytes: number };
     countries: Country[]; searchCount: number;
@@ -20,6 +20,9 @@ export interface Connection {
     remoteAddress: string; remotePort: number; localAddress: string; localPort: number;
 }
 export interface ConnectionData { id: number; communicationDirection: string | null; data: string | null; dataSize: number }
+export type ConnectionPayloadState =
+    | { status: 'ready'; items: ConnectionData[]; inferredOrder: boolean }
+    | { status: 'error'; message: string };
 export interface IPDetails {
     ipAddress: string; hits: number; lastConnectionTime: string | null; isBlacklisted: boolean;
     abuseConfidence: number | null; countryCode: string | null; countryName: string | null; isp: string | null;

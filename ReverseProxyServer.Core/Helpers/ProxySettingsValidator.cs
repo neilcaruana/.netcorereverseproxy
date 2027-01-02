@@ -41,12 +41,11 @@ namespace ReverseProxyServer.Core.Helpers
                 if (string.IsNullOrEmpty(endpoint.ListeningAddress))
                     throw new ArgumentNullException("ListeningAddress", "Please specify a listening address");
 
-                if (string.IsNullOrEmpty(endpoint.TargetHost))
-                    throw new ArgumentNullException("TargetHost", "Please specify a target host address");
-
-                //Only validate target port when forwarding requests
                 if (endpoint.ProxyType == ReverseProxyType.Forward)
                 {
+                    if (string.IsNullOrEmpty(endpoint.TargetHost))
+                        throw new ArgumentNullException("TargetHost", "Please specify a target host address");
+
                     if (endpoint.TargetPort < 0 || endpoint.TargetPort > 65535)
                         throw new Exception($"Invalid target port specified {endpoint.TargetPort}");
                 }

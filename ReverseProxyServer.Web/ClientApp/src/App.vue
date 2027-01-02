@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowReactive } from 'vue';
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
@@ -14,9 +14,10 @@ import Tag from 'primevue/tag';
 import ToggleSwitch from 'primevue/toggleswitch';
 import DetailsPopup from './DetailsPopup.vue';
 import ConnectionCellActions from './ConnectionCellActions.vue';
+import ConnectionPayload from './ConnectionPayload.vue';
 import PageControls from './PageControls.vue';
 import { request } from './api';
-import type { Config, Connection, ConnectionData, ConnectionsPage, Country, LogEvent, Paged, SearchResult, Statistics } from './types';
+import type { Config, Connection, ConnectionData, ConnectionPayloadState, ConnectionsPage, Country, LogEvent, Paged, SearchResult, Statistics } from './types';
 
 defineProps<{ userName: string; signingOut: boolean }>();
 defineEmits<{ signOut: [] }>();
@@ -51,8 +52,9 @@ const gridFilters = {};
 const selectedRow = ref(0);
 const gridNavigation = ref<HTMLElement | null>(null);
 const darkTheme = ref(document.documentElement.classList.contains('app-dark'));
-const sessionData = reactive<Record<string, { items: ConnectionData[]; inferredOrder: boolean }>>({});
-const loadingSessions = reactive(new Set<string>());
+const sessionData = shallowReactive(new Map<string, ConnectionPayloadState>());
+const loadingSessions = new Set<string>();
+let payloadRequests = new AbortController();
 const expandingAll = ref(false);
 const detailsPopup = ref<InstanceType<typeof DetailsPopup> | null>(null);
 const busy = ref(false);
@@ -63,14 +65,35 @@ const hideLocalTraffic = ref(readHideLocalTraffic());
 const accountMenu = ref<InstanceType<typeof Popover> | null>(null);
 const accountMenuVisible = ref(false);
 const databaseSize = ref<number | null>(null);
-const quickSelection = ref<string | null>(null);
+const rangePicker = ref<InstanceType<typeof Popover> | null>(null);
+let rangeTrigger: HTMLElement | null = null;
+const rangeOpen = ref(false);
+const rangePresetLabel = ref('');
+const rangeView = ref<'presets' | 'calendar' | 'more'>('presets');
+const draftFrom = ref('');
+const draftTo = ref('');
+const rangeError = ref('');
+const rangeLoading = ref(false);
+const rangeAvailableHeight = ref('70dvh');
+let rangeRequest: AbortController | null = null;
+const recentRanges = [
+    ['5m', 'Past 5 Minutes', 5], ['15m', 'Past 15 Minutes', 15], ['30m', 'Past 30 Minutes', 30],
+    ['1h', 'Past 1 Hour', 60], ['4h', 'Past 4 Hours', 240], ['1d', 'Past 1 Day', 1440],
+    ['2d', 'Past 2 Days', 2880], ['1w', 'Past 1 Week', 10080], ['1mo', 'Past 1 Month', 0]
+] as const;
+const moreRanges = [['2h', 'Past 2 Hours', 120], ['8h', 'Past 8 Hours', 480], ['12h', 'Past 12 Hours', 720], ['2w', 'Past 2 Weeks', 20160]] as const;
+const calendarRanges = [
+    ['day', 'Today', 'today'], ['1d', 'Yesterday', 'yesterday'],
+    ['WTD', 'Week to Date', 'week'], ['1w', 'Previous Week', 'previous-week'],
+    ['MTD', 'Month to Date', 'month'], ['1mo', 'Previous Month', 'previous-month'],
+    ['YTD', 'Year to Date', 'year'], ['1y', 'Previous Year', 'previous-year']
+] as const;
+type CalendarRange = typeof calendarRanges[number][2];
 const showScrollTop = ref(false);
 const events = ref<LogEvent[]>([]);
-const visibleEvents = computed(() => events.value.filter(showLiveEvent));
 const eventBuffer: LogEvent[] = [];
 const connected = ref(false);
 const paused = ref(false);
-const terminal = ref(false);
 const query = ref(initial.get('q') ?? '');
 const searchedQuery = ref('');
 const searchPage = ref(Math.max(1, Number(initial.get('sPage')) || 1));
@@ -103,6 +126,16 @@ const pending = new Set<string>();
 const hub = new HubConnectionBuilder().withUrl('/hubs/proxy-events').withAutomaticReconnect().configureLogging(LogLevel.Warning).build();
 const dateParams = computed(() => ({ from: from.value, to: to.value }));
 const dateValid = computed(() => !!from.value && !!to.value && from.value <= to.value);
+const rangeDateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
+const rangeSummary = computed(() => {
+    const start = parseServerTime(from.value), end = parseServerTime(to.value);
+    if (!start || !end || start > end) return { label: 'Select date range', duration: '' };
+    const seconds = Math.round((end.getTime() - start.getTime()) / 1000);
+    const minutes = Math.round(seconds / 60);
+    const parts = [Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24, minutes % 60];
+    const duration = seconds < 60 ? `${seconds}s` : parts.map((value, index) => value ? `${value}${['d', 'h', 'm'][index]}` : '').filter(Boolean).join(' ');
+    return { label: rangeDateFormat.formatRange(start, end), duration };
+});
 function highlightParts(text: string) {
     return text.split(/(«|»)/).reduce<{ text: string; mark: boolean }[]>((parts, item) => {
         if (item === '«' || item === '»') parts.push({ text: '', mark: item === '«' });
@@ -112,7 +145,11 @@ function highlightParts(text: string) {
     }, []);
 }
 const highlightedParts = computed(() => highlightParts(highlighted.value));
-const countryTotal = computed(() => new Set(countryCounts.value.map(country => country.countryCode.trim().toUpperCase()).filter(Boolean)).size);
+function countDistinctCountries(countries: Country[]) {
+    return new Set(countries.map(country => country.countryCode.trim().toUpperCase()).filter(Boolean)).size;
+}
+const countryTotal = computed(() => countDistinctCountries(countryCounts.value));
+const sourceCountryTotal = computed(() => stats.value.countries && countDistinctCountries(stats.value.countries));
 const countryOptions = computed(() => [{ countryCode: '', countryName: 'All countries', label: 'All countries' }, ...(stats.value?.countries ?? []).map(country => ({ ...country, label: `${country.countryName || country.countryCode} (${country.countryCode})` }))]);
 const typeOptions = [{ label: 'All types', value: '' }, { label: 'Forward', value: 'Forward' }, { label: 'Honeypot', value: 'HoneyPot' }];
 const blockedOptions = [{ label: 'All statuses', value: '' }, { label: 'Blocked', value: 'Yes' }, { label: 'Clean', value: 'No' }];
@@ -166,7 +203,7 @@ async function loadConnections(nextPage?: number) {
     connectionsLoading.value = true; connectionsError.value = '';
     if (nextPage === undefined) {
         connections.value = null;
-        collapseAll(); Object.keys(sessionData).forEach(key => delete sessionData[key]);
+        collapseAll(); sessionData.clear();
         updateUrl();
     }
     try {
@@ -176,7 +213,7 @@ async function loadConnections(nextPage?: number) {
             const grid = gridNavigation.value;
             if (grid && grid.contains(document.activeElement?.closest('.p-datatable-tbody') ?? null)) grid.focus({ preventScroll: true });
             detailsPopup.value?.hide();
-            collapseAll(); Object.keys(sessionData).forEach(key => delete sessionData[key]);
+            collapseAll(); sessionData.clear();
             page.value = rows.page;
         }
         selectedRow.value = 0; connections.value = rows;
@@ -191,7 +228,7 @@ async function loadConnections(nextPage?: number) {
 }
 async function loadStatistic<K extends keyof Statistics>(key: K, path: string, current: number, dates: { from: string; to: string }) {
     try {
-        const result = await request<{ value: Statistics[K] }>(path, key === 'countries' ? { ...dates, hideLocalTraffic: hideLocalTraffic.value } : dates);
+        const result = await request<{ value: Statistics[K] }>(path, key === 'searchCount' ? undefined : { ...dates, hideLocalTraffic: hideLocalTraffic.value });
         if (current === revision) stats.value[key] = result.value;
     } catch (e) {
         if (current === revision) statsErrors[key] = e instanceof Error ? e.message : String(e);
@@ -202,7 +239,7 @@ async function refresh(reset = false) {
     if (reset) { page.value = 1; Object.assign(filter, { type:'', address:'', remotePort:'', localAddress:'', localPort:'', blacklisted:'', country:'' }); }
     error.value = ''; busy.value = true; const current = ++revision; const dates = { ...dateParams.value };
     stats.value = {}; Object.keys(statsErrors).forEach(key => delete statsErrors[key as keyof Statistics]);
-    countryCounts.value = []; countryError.value = ''; countryCache.clear(); liveGeneration++;
+    countryCounts.value = []; countryLoading.value = false; countryError.value = '';
     try { if (mapReady.value) window.mapboxWorldView?.setCountryData([]); } catch (e) { showError(e); }
     const pendingLoads = [
         loadStatistic('connections', '/statistics/connections', current, dates),
@@ -210,7 +247,6 @@ async function refresh(reset = false) {
         loadStatistic('bandwidth', '/statistics/bandwidth', current, dates),
         loadStatistic('ips', '/statistics/ips', current, dates),
         loadStatistic('ports', '/statistics/ports', current, dates),
-        loadStatistic('blocked', '/statistics/blocked', current, dates),
         loadStatistic('countries', '/statistics/countries', current, dates),
         loadStatistic('searchCount', '/statistics/search-count', current, dates),
         loadConnections()
@@ -274,7 +310,14 @@ async function navigateGrid(event: KeyboardEvent, container: HTMLElement) {
         else container.querySelector('.selected-connection')?.scrollIntoView({ block: 'nearest' });
     }
 }
-function collapseAll() { expansionGeneration++; expanded.value = {}; loadingSessions.clear(); expandingAll.value = false; }
+function collapseAll() {
+    expansionGeneration++;
+    payloadRequests.abort();
+    payloadRequests = new AbortController();
+    loadingSessions.clear();
+    expanded.value = {};
+    expandingAll.value = false;
+}
 function orderPayloadsForDisplay(data: ConnectionData[]): ConnectionData[] {
     if (data.length !== 2) return data;
 
@@ -290,30 +333,38 @@ function orderPayloadsForDisplay(data: ConnectionData[]): ConnectionData[] {
 
     return data;
 }
-async function toggleRow(row: Connection) {
-    if (!connections.value?.sessionsWithData.includes(row.sessionId) || loadingSessions.has(row.sessionId)) return;
-    if (expanded.value[row.sessionId]) { const copy = { ...expanded.value }; delete copy[row.sessionId]; expanded.value = copy; return; }
-    const generation = expansionGeneration;
-    loadingSessions.add(row.sessionId);
+async function loadSessionPayload(sessionId: string) {
+    if (sessionData.get(sessionId)?.status === 'ready' || loadingSessions.has(sessionId)) return;
+    const signal = payloadRequests.signal;
+    loadingSessions.add(sessionId);
+    sessionData.delete(sessionId);
     try {
-        if (!sessionData[row.sessionId]) {
-            const data = await request<ConnectionData[]>(`/connections/${encodeURIComponent(row.sessionId)}/data`);
-            if (generation !== expansionGeneration) return;
-            const items = orderPayloadsForDisplay(data);
-            sessionData[row.sessionId] = { items, inferredOrder: items !== data };
-        }
-        expanded.value = { ...expanded.value, [row.sessionId]: true };
-    } catch (e) { if (generation === expansionGeneration) showError(e); }
-    finally { if (generation === expansionGeneration) loadingSessions.delete(row.sessionId); }
+        const data = await request<ConnectionData[]>(`/connections/${encodeURIComponent(sessionId)}/data`, undefined, { signal });
+        if (signal.aborted) return;
+        const items = orderPayloadsForDisplay(data);
+        sessionData.set(sessionId, { status: 'ready', items, inferredOrder: items !== data });
+    } catch (e) {
+        if (!signal.aborted) sessionData.set(sessionId, { status: 'error', message: e instanceof Error ? e.message : String(e) });
+    } finally {
+        if (!signal.aborted) loadingSessions.delete(sessionId);
+    }
+}
+function toggleRow(row: Connection) {
+    const { sessionId } = row;
+    if (!connections.value?.sessionsWithData.includes(sessionId)) return;
+    const next = { ...expanded.value };
+    if (next[sessionId]) {
+        delete next[sessionId];
+        expanded.value = next;
+    } else {
+        next[sessionId] = true;
+        expanded.value = next;
+        void loadSessionPayload(sessionId);
+    }
 }
 function readHideLocalTraffic() {
     try { return localStorage.getItem(hideLocalPreference) !== 'false'; }
     catch { return true; }
-}
-function showLiveEvent(event: LogEvent) {
-    if (!hideLocalTraffic.value) return true;
-    if (event.isLocalTraffic != null) return !event.isLocalTraffic;
-    return !event.correlationId && levelName(event.level).toLowerCase() !== 'request' && !event.message.startsWith('Error disposing StreamReader:');
 }
 function changeTrafficVisibility(hide: boolean) {
     hideLocalTraffic.value = hide;
@@ -321,40 +372,26 @@ function changeTrafficVisibility(hide: boolean) {
     catch { showError(new Error('Unable to save the local traffic preference.')); }
 
     page.value = 1;
-    const current = ++revision;
-    connectionRevision++;
-    connections.value = null;
-    collapseAll();
-    Object.keys(sessionData).forEach(key => delete sessionData[key]);
-    delete stats.value.countries;
-    delete statsErrors.countries;
-    countryCounts.value = [];
-    countryLoading.value = false;
-    countryError.value = '';
-    liveGeneration++;
-    try {
-        window.mapboxWorldView?.setCountryData([]);
-        if (mapLive.value) {
-            window.mapboxWorldView?.stopRealtime();
-            window.mapboxWorldView?.startRealtime(config.value?.serverCountryCode ?? 'MT');
-        }
-    } catch (e) { showError(e); }
-    if (dateValid.value) {
-        if (busy.value) { void refresh(); return; }
-        void loadStatistic('countries', '/statistics/countries', current, { ...dateParams.value });
-        void loadConnections();
-        if (tab.value === 'worldview') void loadCountryCounts();
-    } else { busy.value = false; connectionsLoading.value = false; }
+    void refresh();
 }
 async function expandAll() {
-    if (!connections.value || expandingAll.value) return;
+    const current = connections.value;
+    if (!current || expandingAll.value) return;
+    const sessionsWithData = new Set(current.sessionsWithData);
+    const sessions = [...new Set(current.items.map(row => row.sessionId).filter(id => sessionsWithData.has(id)))];
+    if (!sessions.length) return;
     expandingAll.value = true;
     const generation = expansionGeneration;
-    try {
-        for (const row of connections.value.items) {
-            if (generation !== expansionGeneration) break;
-            if (!expanded.value[row.sessionId]) await toggleRow(row);
+    expanded.value = Object.fromEntries(sessions.map(id => [id, true]));
+    let next = 0;
+    async function loadBatch() {
+        while (generation === expansionGeneration && next < sessions.length) {
+            const id = sessions[next++]!;
+            if (expanded.value[id]) await loadSessionPayload(id);
         }
+    }
+    try {
+        await Promise.all(Array.from({ length: Math.min(4, sessions.length) }, loadBatch));
     } finally { if (generation === expansionGeneration) expandingAll.value = false; }
 }
 function rowClicked(event: DataTableRowClickEvent<Connection>) {
@@ -366,7 +403,6 @@ function selectConnection(row: Connection) {
     if (index >= 0) selectedRow.value = index;
 }
 function expandButtonClicked(event: MouseEvent, row: Connection) {
-    if (loadingSessions.has(row.sessionId)) return;
     selectConnection(row);
     if (event.detail > 0) gridNavigation.value?.focus({ preventScroll: true });
     void toggleRow(row);
@@ -471,20 +507,113 @@ async function handleLive(message: string) {
     }
     if (code && generation === liveGeneration && mapLive.value && tab.value === 'worldview') window.mapboxWorldView?.addPulse(code);
 }
-async function quickRange(kind: string | null) {
-    quickSelection.value = null;
-    if (!kind) return;
-    let date: string;
-    try { config.value = await request<Config>('/config'); date = config.value.serverTime.slice(0,10); }
-    catch (e) { showError(e); return; }
-    const [year, month, day] = date.split('-').map(Number) as [number, number, number];
-    const start = new Date(Date.UTC(year, month - 1, day)); let end = new Date(start);
-    if (kind === 'Yesterday') { start.setUTCDate(start.getUTCDate()-1); end = new Date(start); }
-    if (kind === 'This Week') start.setUTCDate(start.getUTCDate() - ((start.getUTCDay()+6)%7));
-    if (kind === 'This Month') start.setUTCDate(1);
-    if (kind === 'This Year') { start.setUTCMonth(0,1); }
-    if (kind === 'Last Year') { start.setUTCFullYear(year-1,0,1); end.setUTCFullYear(year-1,11,31); }
-    from.value = `${start.toISOString().slice(0,10)}T00:00:00`; to.value = `${end.toISOString().slice(0,10)}T23:59:59`; void refresh(true);
+function parseServerTime(value: string) {
+    // UTC arithmetic here represents server wall-clock time, not a timezone conversion.
+    const date = new Date(`${value}Z`);
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+function toggleRangePicker(event: MouseEvent) {
+    if (!rangeOpen.value) {
+        rangeView.value = 'presets';
+        rangeError.value = '';
+        if (event.currentTarget instanceof HTMLElement) {
+            rangeTrigger = event.currentTarget;
+            const bounds = event.currentTarget.getBoundingClientRect();
+            rangeAvailableHeight.value = `${Math.max(bounds.top, document.documentElement.clientHeight - bounds.bottom) - 16}px`;
+        }
+    }
+    rangePicker.value?.toggle(event);
+}
+function closeRangePicker() {
+    rangeOpen.value = false;
+    rangeRequest?.abort();
+}
+function showRangeCalendar() {
+    draftFrom.value = from.value;
+    draftTo.value = to.value;
+    rangeError.value = '';
+    rangeView.value = 'calendar';
+    void nextTick(() => document.getElementById('range-from')?.focus());
+}
+function changeRangeView(view: 'presets' | 'more') {
+    rangeError.value = '';
+    rangeView.value = view;
+    void nextTick(() => document.getElementById('range-first-option')?.focus());
+}
+function applyRange(start: Date, end: Date, presetLabel = '') {
+    from.value = start.toISOString().slice(0, 19);
+    to.value = end.toISOString().slice(0, 19);
+    rangePresetLabel.value = presetLabel;
+    rangePicker.value?.hide();
+    rangeTrigger?.focus();
+    void refresh(true);
+}
+function applyCustomRange() {
+    const start = parseServerTime(draftFrom.value), end = parseServerTime(draftTo.value);
+    if (!start || !end || start > end) { rangeError.value = 'Choose a start and end date in order.'; return; }
+    applyRange(start, end);
+}
+async function applyPreset(kind: number | CalendarRange, label: string) {
+    if (rangeLoading.value) return;
+    rangeLoading.value = true;
+    rangeError.value = '';
+    const controller = new AbortController();
+    rangeRequest = controller;
+    try {
+        const current = await request<Config>('/config', undefined, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const now = parseServerTime(current.serverTime);
+        if (!now) throw new Error('The server returned an invalid date.');
+        const start = new Date(now), end = new Date(now);
+        if (typeof kind === 'number') {
+            if (kind > 0) start.setUTCMinutes(start.getUTCMinutes() - kind);
+            else {
+                const day = start.getUTCDate();
+                const lastDay = new Date(start);
+                lastDay.setUTCDate(0);
+                start.setUTCMonth(start.getUTCMonth() - 1, Math.min(day, lastDay.getUTCDate()));
+            }
+        } else {
+            start.setUTCHours(0, 0, 0, 0);
+            switch (kind) {
+                case 'today': end.setUTCHours(23, 59, 59, 0); break;
+                case 'yesterday':
+                    end.setTime(start.getTime() - 1000);
+                    start.setUTCDate(start.getUTCDate() - 1);
+                    break;
+                case 'week':
+                case 'previous-week':
+                    start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+                    if (kind === 'previous-week') {
+                        end.setTime(start.getTime() - 1000);
+                        start.setUTCDate(start.getUTCDate() - 7);
+                    }
+                    break;
+                case 'month':
+                case 'previous-month':
+                    start.setUTCDate(1);
+                    if (kind === 'previous-month') {
+                        end.setTime(start.getTime() - 1000);
+                        start.setUTCMonth(start.getUTCMonth() - 1);
+                    }
+                    break;
+                case 'year':
+                case 'previous-year':
+                    start.setUTCMonth(0, 1);
+                    if (kind === 'previous-year') {
+                        end.setTime(start.getTime() - 1000);
+                        start.setUTCFullYear(start.getUTCFullYear() - 1);
+                    }
+                    break;
+            }
+        }
+        applyRange(start, end, label);
+    } catch (e) {
+        if (!controller.signal.aborted) rangeError.value = e instanceof Error ? e.message : String(e);
+    } finally {
+        rangeRequest = null;
+        rangeLoading.value = false;
+    }
 }
 async function switchDatabase(target: string) {
     if (!config.value) return;
@@ -492,7 +621,6 @@ async function switchDatabase(target: string) {
         const result = await request<{ path: string }>(`/database/${target}`, undefined, { method:'POST', headers: { RequestVerificationToken: config.value.antiforgeryToken } });
         config.value.database.path = result.path; settingsVisible.value = false; countryCache.clear();
         searchRevision++; detailGeneration++; results.value = null; selectedResult.value = null; searchedQuery.value = '';
-        Object.keys(sessionData).forEach(key => delete sessionData[key]);
         const refreshing = refresh(true);
         if (tab.value === 'search' && query.value.trim()) { searchPage.value = 1; await runSearch(); }
         await refreshing;
@@ -528,7 +656,7 @@ onMounted(async () => {
         if (!paused.value && tab.value === 'realtime' && eventFrame === null) {
             eventFrame = requestAnimationFrame(() => { eventFrame = null; if (!paused.value && tab.value === 'realtime') events.value = eventBuffer.slice(); });
         }
-        if (showLiveEvent(event)) void handleLive(event.message);
+        void handleLive(event.message);
     });
     hub.onreconnecting(() => { connected.value = false; }); hub.onreconnected(() => { connected.value = true; });
     hub.onclose(() => { connected.value = false; window.dispatchEvent(new Event('dashboard-check-session')); });
@@ -543,11 +671,11 @@ onMounted(async () => {
         if (tab.value === 'worldview') void openTab('worldview');
     } catch (e) { showError(e); }
 });
-onBeforeUnmount(() => { document.removeEventListener('keydown', keydown); window.removeEventListener('scroll', updateScrollTop); liveGeneration++; if (eventFrame !== null) cancelAnimationFrame(eventFrame); window.mapboxWorldView?.dispose(); void hub.stop(); });
+onBeforeUnmount(() => { collapseAll(); closeRangePicker(); document.removeEventListener('keydown', keydown); window.removeEventListener('scroll', updateScrollTop); liveGeneration++; if (eventFrame !== null) cancelAnimationFrame(eventFrame); window.mapboxWorldView?.dispose(); void hub.stop(); });
 </script>
 
 <template>
-  <main class="dashboard">
+  <main class="dashboard" :class="{ 'dashboard-realtime': tab === 'realtime' }">
     <div class="brandbar">
       <span><i class="pi pi-bolt brand-icon" aria-hidden="true"></i> Reverse Proxy Dashboard</span>
       <div class="brand-actions">
@@ -565,17 +693,79 @@ onBeforeUnmount(() => { document.removeEventListener('keydown', keydown); window
     </div>
     <div class="dashboard-content">
     <header class="topbar"><div><h1><i class="pi pi-gauge" aria-hidden="true"></i> Dashboard</h1><span>Monitor your reverse proxy connections in real-time</span></div>
-      <div class="controls"><label>From <InputText v-model="from" type="datetime-local" step="1" size="small" /></label><label>To <InputText v-model="to" type="datetime-local" step="1" size="small" /></label><Button icon="pi pi-refresh" aria-label="Refresh" size="small" :loading="busy" @click="refresh(true)" /><Select v-model="quickSelection" placeholder="Quick" :options="['Today','Yesterday','This Week','This Month','This Year','Last Year']" size="small" @update:model-value="quickRange" /></div>
+      <div class="range-controls">
+        <Button class="range-trigger" :title="rangeSummary.label" :aria-label="`Date range: ${rangePresetLabel ? `${rangePresetLabel}, ` : ''}${rangeSummary.label}`" aria-haspopup="dialog" :aria-controls="rangeOpen ? 'dashboard-date-range' : undefined" :aria-expanded="rangeOpen" size="small" severity="secondary" outlined @click="toggleRangePicker">
+          <Tag v-if="rangeSummary.duration" class="range-duration" :value="rangeSummary.duration" severity="secondary" />
+          <span class="range-trigger-label">{{ rangePresetLabel || rangeSummary.label }}</span>
+          <span class="pi pi-calendar range-trigger-icon" aria-hidden="true"></span>
+          <span class="pi pi-sort-down-fill range-trigger-icon" aria-hidden="true"></span>
+        </Button>
+        <Button icon="pi pi-refresh" aria-label="Refresh" size="small" :loading="busy" @click="refresh(true)" />
+        <Popover id="dashboard-date-range" ref="rangePicker" class="range-picker" :style="{ '--range-available-height': rangeAvailableHeight }" aria-label="Choose dashboard date range" @show="rangeOpen = true" @hide="closeRangePicker">
+          <div class="range-current"><span class="range-meta"><span>Server time</span><Tag v-if="rangeSummary.duration" :value="rangeSummary.duration" severity="secondary" /></span><strong>{{ rangeSummary.label }}</strong></div>
+          <div class="range-options" :aria-busy="rangeLoading">
+            <Message v-if="rangeError" severity="error" size="small" role="alert">{{ rangeError }}</Message>
+            <template v-if="rangeView === 'presets'">
+              <div class="range-list">
+                <button v-for="([badge, label, minutes], index) in recentRanges" :id="index === 0 ? 'range-first-option' : undefined" :key="label" type="button" :autofocus="index === 0" :aria-disabled="rangeLoading" @click="applyPreset(minutes, label)"><span aria-hidden="true">{{ badge }}</span>{{ label }}</button>
+              </div>
+              <h2>Calendar time</h2>
+              <div class="range-list range-calendar-presets">
+                <button v-for="[badge, label, period] in calendarRanges" :key="period" type="button" :aria-disabled="rangeLoading" @click="applyPreset(period, label)"><span aria-hidden="true">{{ badge }}</span>{{ label }}</button>
+              </div>
+              <div class="range-list range-footer">
+                <button type="button" :disabled="rangeLoading" @click="showRangeCalendar"><span class="pi pi-calendar" aria-hidden="true"></span>Select from calendar...</button>
+                <button type="button" :disabled="rangeLoading" @click="changeRangeView('more')"><span class="pi pi-ellipsis-h" aria-hidden="true"></span>More</button>
+              </div>
+            </template>
+            <form v-else-if="rangeView === 'calendar'" class="range-custom" @submit.prevent="applyCustomRange">
+              <label for="range-from">From</label><InputText id="range-from" v-model="draftFrom" type="datetime-local" step="1" size="small" />
+              <label for="range-to">To</label><InputText id="range-to" v-model="draftTo" type="datetime-local" step="1" size="small" />
+              <div class="range-form-actions"><Button type="button" label="Back" size="small" text @click="changeRangeView('presets')" /><Button type="submit" label="Apply range" size="small" /></div>
+            </form>
+            <div v-else class="range-list">
+              <button v-for="([badge, label, minutes], index) in moreRanges" :id="index === 0 ? 'range-first-option' : undefined" :key="label" type="button" :aria-disabled="rangeLoading" @click="applyPreset(minutes, label)"><span aria-hidden="true">{{ badge }}</span>{{ label }}</button>
+              <button type="button" :disabled="rangeLoading" @click="changeRangeView('presets')"><span class="pi pi-arrow-left" aria-hidden="true"></span>Back</button>
+            </div>
+          </div>
+        </Popover>
+      </div>
     </header>
     <nav class="tabs" aria-label="Dashboard sections"><Button v-for="name in tabs" :key="name" :label="name === 'worldview' ? 'World View' : name[0]!.toUpperCase()+name.slice(1)" :icon="tabIcons[name]" class="nav-tab" :class="{ active: tab === name }" :aria-current="tab === name ? 'page' : undefined" size="small" text @click="openTab(name, $event)" /></nav>
     <Message v-if="error" severity="error" closable @close="error = ''">{{ error }}</Message>
     <section v-if="tab === 'statistics'">
       <div class="stats">
         <div class="stat-card"><span class="stat-icon stat-primary"><i class="pi pi-bolt" aria-hidden="true"></i></span><div class="stat-content"><small>Total connections</small><template v-if="stats.connections"><strong :title="stats.connections.totalConnections.toLocaleString()">{{ formatNumber(stats.connections.totalConnections) }}</strong><span><b class="text-success">{{ formatNumber(stats.connections.forwardConnections) }}</b> Forward · <b class="text-warning">{{ formatNumber(stats.connections.honeypotConnections) }}</b> Honeypot</span></template><span v-else-if="statsErrors.connections" class="load-error" role="alert">Failed: {{ statsErrors.connections }}</span><span v-else>Loading...</span></div></div>
+        <div class="stat-card">
+          <span class="stat-icon stat-danger"><i class="pi pi-shield" aria-hidden="true"></i></span>
+          <div class="stat-content">
+            <small>Blacklisted connections</small>
+            <template v-if="stats.connections">
+              <strong>{{ stats.connections.totalConnections ? (stats.connections.blacklistedConnections / stats.connections.totalConnections * 100).toFixed(1) : '0.0' }}%</strong>
+              <span :title="stats.connections.blacklistedConnections.toLocaleString()">{{ formatNumber(stats.connections.blacklistedConnections) }}</span>
+            </template>
+            <span v-else-if="statsErrors.connections" class="load-error" role="alert">Failed: {{ statsErrors.connections }}</span>
+            <span v-else>Loading...</span>
+          </div>
+        </div>
         <div class="stat-card"><span class="stat-icon stat-secondary"><i class="pi pi-trophy" aria-hidden="true"></i></span><div class="stat-content"><small>Top connection</small><template v-if="stats.top !== undefined"><Button v-if="stats.top" link class="stat-link" :label="stats.top.ipAddress" @click="filterByTopIP(stats.top!.ipAddress)" /><strong v-else>—</strong><span v-if="stats.top">{{ formatNumber(stats.top.hits) }} hits <template v-if="stats.top.countryCode"> · <img v-if="flagUrl(stats.top.countryCode)" class="country-flag" :src="flagUrl(stats.top.countryCode)" alt="" /> {{ stats.top.countryName || stats.top.countryCode }}</template></span><span v-else>No connections</span></template><span v-else-if="statsErrors.top" class="load-error" role="alert">Failed: {{ statsErrors.top }}</span><span v-else>Loading...</span></div></div>
         <div class="stat-card"><span class="stat-icon stat-info"><i class="pi pi-arrows-v" aria-hidden="true"></i></span><div class="stat-content"><small>Bandwidth</small><template v-if="stats.bandwidth"><strong>{{ formatBytes(stats.bandwidth.totalBytes) }}</strong><span><b class="text-primary">↓ {{ formatBytes(stats.bandwidth.incomingBytes) }}</b> In · <b class="text-success">↑ {{ formatBytes(stats.bandwidth.outgoingBytes) }}</b> Out</span></template><span v-else-if="statsErrors.bandwidth" class="load-error" role="alert">Failed: {{ statsErrors.bandwidth }}</span><span v-else>Loading...</span></div></div>
-        <div class="stat-card"><span class="stat-icon stat-info"><i class="pi pi-globe" aria-hidden="true"></i></span><div class="stat-content"><small>Source</small><strong v-if="stats.ips !== undefined" :title="stats.ips.toLocaleString()">{{ formatNumber(stats.ips) }}</strong><span v-else-if="statsErrors.ips" class="load-error" role="alert">IP count failed: {{ statsErrors.ips }}</span><span v-else>Loading IPs...</span><span v-if="stats.ports !== undefined">Distinct IPs · {{ formatNumber(stats.ports) }} distinct ports</span><span v-else-if="statsErrors.ports" class="load-error" role="alert">Port count failed: {{ statsErrors.ports }}</span><span v-else>Loading ports...</span></div></div>
-        <div class="stat-card"><span class="stat-icon stat-danger"><i class="pi pi-shield" aria-hidden="true"></i></span><div class="stat-content"><small>Blacklisted</small><template v-if="stats.blocked !== undefined"><strong :title="stats.blocked.toLocaleString()">{{ formatNumber(stats.blocked) }}</strong><span v-if="stats.ips !== undefined">{{ stats.ips ? `${(stats.blocked / stats.ips * 100).toFixed(1)}% of unique IPs` : 'Blocked addresses' }}</span><span v-else-if="statsErrors.ips" class="load-error" role="alert">Percentage unavailable: {{ statsErrors.ips }}</span><span v-else>Loading percentage...</span></template><span v-else-if="statsErrors.blocked" class="load-error" role="alert">Failed: {{ statsErrors.blocked }}</span><span v-else>Loading...</span></div></div>
+        <div class="stat-card">
+          <span class="stat-icon stat-info"><i class="pi pi-globe" aria-hidden="true"></i></span>
+          <div class="stat-content">
+            <small>Source</small>
+            <strong v-if="sourceCountryTotal !== undefined">{{ sourceCountryTotal.toLocaleString() }} {{ sourceCountryTotal === 1 ? 'country' : 'countries' }}</strong>
+            <span v-else-if="statsErrors.countries" class="load-error" role="alert">Country count unavailable</span>
+            <span v-else>Loading countries...</span>
+            <span class="source-counts">
+              <template v-if="stats.ips !== undefined"><span :title="stats.ips.toLocaleString()">{{ formatNumber(stats.ips) }} distinct IPs</span></template>
+              <template v-else>{{ statsErrors.ips ? 'IP count unavailable' : 'Loading IPs...' }}</template>
+              ·
+              <template v-if="stats.ports !== undefined"><span :title="stats.ports.toLocaleString()">{{ formatNumber(stats.ports) }} distinct ports</span></template>
+              <template v-else>{{ statsErrors.ports ? 'Port count unavailable' : 'Loading ports...' }}</template>
+            </span>
+          </div>
+        </div>
       </div>
       <div class="panel connection-panel"><div class="panel-head"><b><i class="pi pi-list" aria-hidden="true"></i> Connection Log</b><span v-if="connections">{{ connections.totalCount.toLocaleString() }} total records</span><span v-else-if="!connectionsLoading">Unavailable</span><PageControls :page="page" :total-pages="connections?.totalPages ?? 0" label="Connection pages" @change="changePage" /><Button icon="pi pi-expand" aria-label="Expand all" title="Expand all" size="small" outlined :loading="expandingAll" @click="expandAll" /><Button icon="pi pi-minus" aria-label="Collapse all" title="Collapse all" size="small" outlined @click="collapseAll" /></div>
         <p v-if="statsErrors.countries" class="load-error filter-error" role="alert">Country filter failed: {{ statsErrors.countries }}</p>
@@ -603,19 +793,7 @@ onBeforeUnmount(() => { document.removeEventListener('keydown', keydown); window
             <template #body="{ data }"><ConnectionCellActions field-label="local port" :value="data.localPort" @filter="filterByCell('localPort', data.localPort)" @copy="copy(String(data.localPort))"><button type="button" class="grid-row-button address-link" @click.stop="detailsPopup?.showPort($event, data.localPort)">{{ data.localPort }}</button></ConnectionCellActions></template>
           </Column>
           <template #expansion="{ data }">
-            <ol v-if="sessionData[data.sessionId]?.items.length" class="payload-list" :aria-label="sessionData[data.sessionId]?.inferredOrder ? 'Connection data in inferred HTTP order' : 'Connection data in recorded order'">
-              <li v-for="(item, index) in sessionData[data.sessionId]?.items" :key="item.id" class="payload">
-                <small v-if="index === 0 && sessionData[data.sessionId]?.inferredOrder">Order inferred from HTTP request and response.</small>
-                <div class="payload-heading">
-                  <Tag class="payload-tag" :severity="item.communicationDirection === 'Incoming' ? 'info' : item.communicationDirection === 'Outgoing' ? 'success' : 'secondary'" :icon="item.communicationDirection === 'Incoming' ? 'pi pi-arrow-down-left' : item.communicationDirection === 'Outgoing' ? 'pi pi-arrow-up-right' : undefined" :value="item.communicationDirection || 'Unknown'" />
-                  <span v-if="item.communicationDirection === 'Incoming'">Remote → Local</span><span v-else-if="item.communicationDirection === 'Outgoing'">Local → Remote</span>
-                  <span>{{ formatBytes(item.dataSize) }}</span>
-                  <Button icon="pi pi-copy" aria-label="Copy data" title="Copy data" text size="small" @click.stop="copy(item.data ?? '')" />
-                </div>
-                <pre>{{ item.data }}</pre>
-              </li>
-            </ol>
-            <p v-else class="payload-empty">No data recorded for this connection.</p>
+            <ConnectionPayload :key="data.sessionId" :session-id="data.sessionId" :sessions="sessionData" :format-bytes="formatBytes" @copy="copy" />
           </template>
           <template #empty><div v-if="connectionsLoading" class="grid-loading" role="status"><i class="pi pi-spinner pi-spin" aria-hidden="true"></i><span class="visually-hidden">Loading connections...</span></div><span v-else-if="connectionsError" class="load-error" role="alert">Failed to load connections: {{ connectionsError }}</span><span v-else>No connections found.</span></template>
         </DataTable>
@@ -625,21 +803,22 @@ onBeforeUnmount(() => { document.removeEventListener('keydown', keydown); window
     <section v-if="tab === 'realtime'" class="panel realtime-panel">
       <div class="panel-head realtime-head">
         <div class="realtime-title"><b><i class="pi pi-wifi" aria-hidden="true"></i> Realtime Event Feed</b><Tag :severity="connected ? 'success' : 'danger'" :value="connected ? 'CONNECTED' : 'DISCONNECTED'" /></div>
-        <div class="realtime-controls"><span>{{ visibleEvents.length }} events</span><Button icon="pi pi-trash" aria-label="Clear events" title="Clear events" size="small" severity="secondary" outlined @click="clearEvents" /><Button :label="paused ? 'Resume' : 'Pause'" :icon="paused ? 'pi pi-play' : 'pi pi-pause'" size="small" severity="secondary" outlined :aria-pressed="paused" @click="togglePause" /><Button label="Terminal" icon="pi pi-desktop" size="small" :severity="terminal ? 'contrast' : 'secondary'" :outlined="!terminal" :aria-pressed="terminal" @click="terminal = !terminal" /></div>
+        <div class="realtime-controls"><span>{{ events.length }} events</span><Button icon="pi pi-trash" aria-label="Clear events" title="Clear events" size="small" severity="secondary" outlined @click="clearEvents" /><Button :label="paused ? 'Resume' : 'Pause'" :icon="paused ? 'pi pi-play' : 'pi pi-pause'" size="small" severity="secondary" outlined :aria-pressed="paused" @click="togglePause" /></div>
       </div>
-      <div class="event-list" :class="{ terminal }" tabindex="0" aria-label="Realtime events">
-        <div v-for="(event, index) in visibleEvents" :key="index" class="event" :class="`level-${levelName(event.level).toLowerCase()}`"><span class="event-time">{{ event.timestamp?.replace('T',' ').slice(0,23) }}</span><span class="event-level">{{ levelName(event.level).toUpperCase() }}</span><code class="event-session">{{ event.correlationId?.slice(0,8) || '—' }}</code><span class="event-message">{{ event.message }}<span v-if="event.exceptionMessage" class="event-exception"> {{ event.exceptionMessage }}</span></span></div>
+      <div class="event-list" tabindex="0" aria-label="Realtime events">
+        <div v-for="(event, index) in events" :key="index" class="event" :class="`level-${levelName(event.level).toLowerCase()}`"><span class="event-time">{{ event.timestamp?.replace('T',' ').slice(0,23) }}</span><span class="event-level">{{ levelName(event.level).toUpperCase() }}</span><code class="event-session">{{ event.correlationId?.slice(0,8) || '—' }}</code><span class="event-message">{{ event.message }}<span v-if="event.exceptionMessage" class="event-exception"> {{ event.exceptionMessage }}</span></span></div>
         <p v-if="!events.length" class="event-empty">Waiting for events from the reverse proxy server. Ensure DashboardUrl is configured.</p>
-        <p v-else-if="!visibleEvents.length" class="event-empty">No matching events yet. Local traffic is hidden.</p>
       </div>
     </section>
-    <section v-show="tab === 'worldview'" class="panel world"><div class="panel-head"><b>World View</b><span v-if="countryLoading">Loading country data...</span><span v-else>{{ countryTotal }} countries · {{ countryCounts.reduce((sum,c) => sum + (c.connectionCount ?? 0), 0).toLocaleString() }} connections</span><Button :label="mapLive ? 'Live ON' : 'Live'" size="small" :disabled="!mapReady" :aria-pressed="mapLive" @click="toggleMapLive" /><span v-if="mapLive && !connected" class="status-disconnected">Disconnected</span><Button label="Light" size="small" :outlined="mapDark" :disabled="!mapReady" :aria-pressed="!mapDark" @click="setMapStyle(false)" /><Button label="Dark" size="small" :outlined="!mapDark" :disabled="!mapReady" :aria-pressed="mapDark" @click="setMapStyle(true)" /></div><Message v-if="countryError" severity="error">{{ countryError }}</Message><Message v-if="mapError" severity="error">{{ mapError }}</Message><div id="world-map" class="world-map-container"></div><div v-if="countryCounts.length" class="legend">Connections by country <span>Low</span><i></i><span>High</span></div></section>
+    <section v-show="tab === 'worldview'" class="panel world"><div class="panel-head"><b>World View</b><span v-if="countryLoading">Loading country data...</span><span v-else>{{ countryTotal }} countries · {{ countryCounts.reduce((sum,c) => sum + (c.connectionCount ?? 0), 0).toLocaleString() }} connections</span>
+      <Button :label="mapLive ? 'Live: On' : 'Live: Off'" :severity="mapLive ? undefined : 'secondary'" :outlined="!mapLive" size="small" :disabled="!mapReady" aria-label="Live" :aria-pressed="mapLive" @click="toggleMapLive" />
+      <span v-if="mapLive && !connected" class="status-disconnected">Disconnected</span><Button label="Light" size="small" :outlined="mapDark" :disabled="!mapReady" :aria-pressed="!mapDark" @click="setMapStyle(false)" /><Button label="Dark" size="small" :outlined="!mapDark" :disabled="!mapReady" :aria-pressed="mapDark" @click="setMapStyle(true)" /></div><Message v-if="countryError" severity="error">{{ countryError }}</Message><Message v-if="mapError" severity="error">{{ mapError }}</Message><div id="world-map" class="world-map-container"></div><div v-if="countryCounts.length" class="legend">Connections by country <span>Low</span><i></i><span>High</span></div></section>
     <section v-if="tab === 'search'" class="panel"><div class="panel-head"><InputText id="search-input" v-model="query" :placeholder="stats.searchCount !== undefined ? `Search ${stats.searchCount} records...` : 'Search records...'" aria-label="Search connection data" size="small" @keyup.enter="searchPage = 1; runSearch()" /><Button v-if="query" icon="pi pi-times" aria-label="Clear search" size="small" outlined @click="clearSearch" /><Button icon="pi pi-search" aria-label="Search" size="small" @click="searchPage = 1; runSearch()" /><Button :label="searchDates ? 'Date filter on' : 'Date filter off'" size="small" outlined :aria-pressed="searchDates" @click="searchDates = !searchDates; searchPage = 1; runSearch()" /><Select v-model="searchSort" :options="['Relevance','Newest','Oldest','Largest']" aria-label="Search sort order" size="small" @change="changeSearchSort" /><span v-if="statsErrors.searchCount" class="load-error" role="alert">Search count failed: {{ statsErrors.searchCount }}</span><span v-if="results">{{ results.totalCount.toLocaleString() }} results · {{ (results.elapsedMilliseconds / 1000).toFixed(2) }}s</span><PageControls :page="searchPage" :total-pages="results?.totalPages ?? 0" label="Search result pages" @change="changeSearchPage" /></div><div class="search-grid"><article v-for="item in results?.items" :key="item.id" class="search-card"><div><b>{{ item.remoteAddress }}{{ item.remoteAddress ? `:${item.remotePort}` : '' }}</b> {{ item.countryCode }} {{ item.proxyType }}</div><small>{{ item.connectionTime?.replace('T',' ').slice(0,19) }} · {{ formatBytes(item.dataSize) }}</small><pre><template v-for="(part,index) in highlightParts(item.snippet)" :key="index"><mark v-if="part.mark">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></pre><Button icon="pi pi-expand" aria-label="View data" size="small" outlined @click="openResult(item)" /><Button icon="pi pi-copy" aria-label="Copy data" size="small" outlined @click="copyResult(item)" /></article><p v-if="!results">Full-text search across connection data.</p><p v-else-if="!results.items.length">No results found.</p></div></section>
     <section v-if="tab === 'about'" class="panel content"><h2>Reverse Proxy Server</h2><p>A TCP reverse proxy and honeypot that captures connection activity in SQLite.</p><div class="about-grid"><div><p><strong>Forward proxy</strong> — relays TCP traffic with request and response capture.</p><p><strong>Honeypot and Sentinel modes</strong> — capture incoming connections and payloads.</p><p><strong>AbuseIPDB</strong> — cross-references, blacklists and reports abusive IPs.</p><p><strong>Composite logging</strong> — console, file and SignalR outputs.</p><p><strong>Dashboard</strong> — statistics, filtering, search, live feed and World View.</p></div><div><h3>Environment</h3><dl class="detail-list"><dt>Database</dt><dd>{{ config?.database.path }}</dd><dt>Runtime</dt><dd>{{ config?.runtime }}</dd><dt>OS</dt><dd>{{ config?.os }}</dd></dl><h3>Source code</h3><p><a href="https://github.com/neilcaruana/.netcorereverseproxy" target="_blank" rel="noopener noreferrer">ReverseProxyServer</a> · <a href="https://github.com/neilcaruana/Kavalan" target="_blank" rel="noopener noreferrer">Kavalan Libraries</a></p><a href="/legacy">Open the legacy dashboard</a></div></div></section>
     <Button v-if="showScrollTop" class="scroll-top" icon="pi pi-arrow-up" aria-label="Back to top" @click="windowScrollToTop" />
     <DetailsPopup ref="detailsPopup" @error="showError" />
     <Dialog :visible="!!selectedResult" modal header="Connection Data" class="detail-dialog" @update:visible="selectedResult = null; detailGeneration++"><pre><template v-for="(part,index) in highlightedParts" :key="index"><mark v-if="part.mark">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></pre><Button v-if="selectedResult" label="Copy" size="small" @click="copyResult(selectedResult)" /></Dialog>
-    <Dialog v-model:visible="settingsVisible" modal header="Settings" class="settings-dialog"><h4>Traffic visibility</h4><div class="settings-buttons"><ToggleSwitch input-id="hide-local-traffic" :model-value="hideLocalTraffic" @update:model-value="changeTrafficVisibility" /><label for="hide-local-traffic">Hide local network traffic</label></div><h4>Database</h4><div class="settings-buttons database-buttons"><Button v-for="target in ['Release','Debug']" :key="target" :label="`${target}: ${target === 'Release' ? config?.database.releasePath : config?.database.debugPath}`" size="small" :outlined="config?.database.path !== (target === 'Release' ? config?.database.releasePath : config?.database.debugPath)" @click="switchDatabase(target)" /></div><h4>Database size</h4><p>{{ databaseSize === null ? '—' : formatBytes(databaseSize) }}</p><h4>Connection Log Page Size</h4><div class="settings-buttons"><Button v-for="size in [25,50,100,200]" :key="size" :label="String(size)" size="small" :outlined="pageSize !== size" @click="pageSize = size; page = 1; loadConnections()" /></div></Dialog>
+    <Dialog v-model:visible="settingsVisible" modal header="Settings" class="settings-dialog"><h4>Traffic visibility</h4><div class="settings-buttons"><ToggleSwitch input-id="hide-local-traffic" :model-value="hideLocalTraffic" @update:model-value="changeTrafficVisibility" /><label for="hide-local-traffic">Hide local network traffic in dashboard totals and history</label></div><h4>Database</h4><div class="settings-buttons database-buttons"><Button v-for="target in ['Release','Debug']" :key="target" :label="`${target}: ${target === 'Release' ? config?.database.releasePath : config?.database.debugPath}`" size="small" :outlined="config?.database.path !== (target === 'Release' ? config?.database.releasePath : config?.database.debugPath)" @click="switchDatabase(target)" /></div><h4>Database size</h4><p>{{ databaseSize === null ? '—' : formatBytes(databaseSize) }}</p><h4>Connection Log Page Size</h4><div class="settings-buttons"><Button v-for="size in [25,50,100,200]" :key="size" :label="String(size)" size="small" :outlined="pageSize !== size" @click="pageSize = size; page = 1; loadConnections()" /></div></Dialog>
     </div>
   </main>
 </template>

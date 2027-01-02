@@ -60,6 +60,7 @@ public class ConnectionStats
     public long TotalConnections { get; set; }
     public long ForwardConnections { get; set; }
     public long HoneypotConnections { get; set; }
+    public long BlacklistedConnections { get; set; }
 }
 
 public class ConnectionFilter

@@ -35,19 +35,35 @@ public class DashboardDataService : IDashboardDataService
             _ => "c.ConnectionTime DESC"
         };
     }
-    public async Task<ConnectionStats> GetConnectionStatsAsync(DateTime fromDate, DateTime toDate)
-    {
-        using var repo = new GenericSqliteRepository<Connection>(DatabasePath);
-        string dateFilter = GetDateFilter(fromDate, toDate);
+    public Task<ConnectionStats> GetConnectionStatsAsync(DateTime fromDate, DateTime toDate) =>
+        GetConnectionStatsAsync(fromDate, toDate, false);
 
-        var totalCount = await repo.CountAsync(dateFilter);
-        var forwardCount = await repo.CountAsync($"{dateFilter} AND ProxyType = 'Forward'");
+    public async Task<ConnectionStats> GetConnectionStatsAsync(DateTime fromDate, DateTime toDate, bool hideLocalTraffic)
+    {
+        var dataLayer = new SqlLiteDataLayer(DatabasePath);
+        using var connection = await dataLayer.GetOpenConnection();
+        var localFilter = hideLocalTraffic ? " AND c.IsLocal = 0" : string.Empty;
+        using var cmd = new SqliteCommand($"""
+            SELECT COUNT(*),
+                   COUNT(CASE WHEN c.ProxyType = 'Forward' THEN 1 END),
+                   COUNT(CASE WHEN history.IsBlacklisted = 1 THEN 1 END)
+            FROM Connections c
+            LEFT JOIN IPAddressHistory history ON history.IPAddress = c.RemoteAddress
+            WHERE c.ConnectionTime >= @FromDate AND c.ConnectionTime <= @ToDate{localFilter}
+            """, connection);
+        cmd.Parameters.AddWithValue("@FromDate", fromDate.ToString("yyyy-MM-dd HH:mm:ss"));
+        cmd.Parameters.AddWithValue("@ToDate", toDate.ToString("yyyy-MM-dd HH:mm:ss"));
+        using var reader = await cmd.ExecuteReaderAsync();
+        await reader.ReadAsync();
+        var totalCount = reader.GetInt64(0);
+        var forwardCount = reader.GetInt64(1);
 
         return new ConnectionStats
         {
             TotalConnections = totalCount,
             ForwardConnections = forwardCount,
-            HoneypotConnections = totalCount - forwardCount
+            HoneypotConnections = totalCount - forwardCount,
+            BlacklistedConnections = reader.GetInt64(2)
         };
     }
 
@@ -57,6 +73,26 @@ public class DashboardDataService : IDashboardDataService
             string dateFilter = $"LastConnectionTime >= '{fromDate:yyyy-MM-dd HH:mm:ss}' AND LastConnectionTime <= '{toDate:yyyy-MM-dd HH:mm:ss}'";
             return await repo.CountAsync(dateFilter);
         }
+
+    public Task<long> GetUniqueIPsCountAsync(DateTime fromDate, DateTime toDate, bool? hideLocalTraffic) =>
+        hideLocalTraffic is bool hide ? CountConnectionsAsync("COUNT(DISTINCT RemoteAddress)", fromDate, toDate, hide) : GetUniqueIPsCountAsync(fromDate, toDate);
+
+    public Task<long> GetUniquePortsCountAsync(DateTime fromDate, DateTime toDate, bool? hideLocalTraffic) =>
+        hideLocalTraffic is bool hide ? CountConnectionsAsync("COUNT(DISTINCT LocalPort)", fromDate, toDate, hide) : GetUniquePortsCountAsync(fromDate, toDate);
+
+    private async Task<long> CountConnectionsAsync(string countExpression, DateTime fromDate, DateTime toDate, bool hideLocalTraffic)
+    {
+        var dataLayer = new SqlLiteDataLayer(DatabasePath);
+        using var connection = await dataLayer.GetOpenConnection();
+        var localFilter = hideLocalTraffic ? " AND c.IsLocal = 0" : string.Empty;
+        using var cmd = new SqliteCommand($"""
+            SELECT {countExpression} FROM Connections c
+            WHERE c.ConnectionTime >= @FromDate AND c.ConnectionTime <= @ToDate{localFilter}
+            """, connection);
+        cmd.Parameters.AddWithValue("@FromDate", fromDate.ToString("yyyy-MM-dd HH:mm:ss"));
+        cmd.Parameters.AddWithValue("@ToDate", toDate.ToString("yyyy-MM-dd HH:mm:ss"));
+        return (long)(await cmd.ExecuteScalarAsync())!;
+    }
 
         public async Task<long> GetUniquePortsCountAsync(DateTime fromDate, DateTime toDate)
         {
@@ -334,19 +370,23 @@ public class DashboardDataService : IDashboardDataService
         return results;
     }
 
-    public async Task<BandwidthStats> GetBandwidthStatsAsync(DateTime fromDate, DateTime toDate)
+    public Task<BandwidthStats> GetBandwidthStatsAsync(DateTime fromDate, DateTime toDate) =>
+        GetBandwidthStatsAsync(fromDate, toDate, false);
+
+    public async Task<BandwidthStats> GetBandwidthStatsAsync(DateTime fromDate, DateTime toDate, bool hideLocalTraffic)
     {
         var dataLayer = new SqlLiteDataLayer(DatabasePath);
         using var connection = await dataLayer.GetOpenConnection();
 
         // Single query: IN subquery avoids explicit JOIN, sum in C# avoids GROUP BY
         // Covering index IX_ConnectionsData_Session_Direction_Size serves this entirely from the index
-        string sql = """
+        var localFilter = hideLocalTraffic ? " AND c.IsLocal = 0" : string.Empty;
+        string sql = $"""
             SELECT cd.CommunicationDirection, cd.DataSize
             FROM ConnectionsData cd
             WHERE cd.SessionId IN (
                 SELECT c.SessionId FROM Connections c
-                WHERE c.ConnectionTime >= @FromDate AND c.ConnectionTime <= @ToDate
+                WHERE c.ConnectionTime >= @FromDate AND c.ConnectionTime <= @ToDate{localFilter}
             )
             """;
 
@@ -369,18 +409,22 @@ public class DashboardDataService : IDashboardDataService
         return new BandwidthStats { IncomingBytes = incoming, OutgoingBytes = outgoing };
     }
 
-    public async Task<TopConnectionInfo?> GetTopConnectionAsync(DateTime fromDate, DateTime toDate)
+    public Task<TopConnectionInfo?> GetTopConnectionAsync(DateTime fromDate, DateTime toDate) =>
+        GetTopConnectionAsync(fromDate, toDate, false);
+
+    public async Task<TopConnectionInfo?> GetTopConnectionAsync(DateTime fromDate, DateTime toDate, bool hideLocalTraffic)
     {
         var dataLayer = new SqlLiteDataLayer(DatabasePath);
         using var connection = await dataLayer.GetOpenConnection();
 
-        string sql = """
+        var localFilter = hideLocalTraffic ? " AND IsLocal = 0" : string.Empty;
+        string sql = $"""
             SELECT top.RemoteAddress, top.Hits,
                    abuse.CountryCode, abuse.CountryName
             FROM (
                 SELECT RemoteAddress, COUNT(*) AS Hits
                 FROM Connections
-                WHERE ConnectionTime >= @FromDate AND ConnectionTime <= @ToDate
+                WHERE ConnectionTime >= @FromDate AND ConnectionTime <= @ToDate{localFilter}
                 GROUP BY RemoteAddress
                 ORDER BY Hits DESC
                 LIMIT 1
